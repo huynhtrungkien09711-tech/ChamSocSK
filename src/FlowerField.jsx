@@ -155,13 +155,26 @@ export default function FlowerField({ theme, fieldRef }) {
 
     const resize = () => {
       const rect = field.getBoundingClientRect()
-      width = rect.width
-      height = rect.height
-      if (!width || !height) return
+      const nextWidth = rect.width
+      const nextHeight = rect.height
+      if (!nextWidth || !nextHeight) return
       const dpr = Math.min(window.devicePixelRatio || 1, 1.15)
-      canvas.width = Math.round(width * dpr)
-      canvas.height = Math.round(height * dpr)
+      const nextCanvasWidth = Math.round(nextWidth * dpr)
+      const nextCanvasHeight = Math.round(nextHeight * dpr)
+      const layoutChanged = nextWidth !== width || nextHeight !== height
+      const backingSizeChanged = canvas.width !== nextCanvasWidth || canvas.height !== nextCanvasHeight
+      // Assigning canvas.width/height clears the whole frame. Mobile browsers
+      // can emit repeated resize events while the address bar moves during a
+      // touch scroll, even when the hero itself has not changed size.
+      if (!layoutChanged && !backingSizeChanged) return
+      width = nextWidth
+      height = nextHeight
+      if (backingSizeChanged) {
+        canvas.width = nextCanvasWidth
+        canvas.height = nextCanvasHeight
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      if (!layoutChanged) return
 
       let seed = 48271
       const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
