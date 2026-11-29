@@ -13,6 +13,9 @@ create table if not exists public.appointments (
 
 alter table public.appointments enable row level security;
 
+-- The public booking form only needs INSERT access. RLS still validates each row.
+grant insert on public.appointments to anon, authenticated;
+
 -- Public clients may submit booking requests, but cannot read customer records.
 create policy "Anyone can request an appointment"
   on public.appointments for insert to anon, authenticated
