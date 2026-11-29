@@ -1,12 +1,5 @@
 import { useEffect, useRef } from 'react'
 
-const flowerSources = [
-  '/models/flowers/vecteezy_colored-pink-flower-with-leaf-icon-isolated-cartoon-branch_75890168.png',
-  '/models/flowers/vecteezy_floral-watercolor-wedding-invitation-template_53337587.png',
-  '/models/flowers/vecteezy_lilac-beauty-flower_4622412.png',
-  '/models/flowers/vecteezy_natural-flower-icon_10826145.png',
-]
-
 export default function FlowerField({ theme, fieldRef }) {
   const canvasRef = useRef(null)
 
@@ -18,11 +11,12 @@ export default function FlowerField({ theme, fieldRef }) {
 
     let width = 0
     let height = 0
-    let flowers = []
+    let grass = []
     let frame = 0
     let wind = 0
     let targetWind = 0
     let tick = 0
+    let grassTextures = []
     let lastX = 0
     let lastTime = 0
     let lastFrame = 0
@@ -32,88 +26,57 @@ export default function FlowerField({ theme, fieldRef }) {
     let scrollEndTimer = 0
     const isPhone = window.matchMedia('(max-width: 640px)').matches
     const dark = theme === 'dark'
+    const grassTextureCount = 12
+    const grassTextureWidth = 300
+    const grassTextureHeight = 810
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
-    const horizonAt = (x) => .625 - .052 * Math.sin(x * Math.PI * 2) ** 2 - .012 * Math.sin(x * Math.PI * 4)
-    const images = flowerSources.map((source) => {
-      const image = new Image()
-      image.src = source
-      return image
-    })
-    const filteredImages = images.map(() => null)
-    const flowerFilters = dark
-      ? [
-          'saturate(.72) contrast(.90) brightness(.90) sepia(.08)',
-          'saturate(.70) contrast(.89) brightness(.89) sepia(.12)',
-          'saturate(.74) contrast(.91) brightness(.91) sepia(.04)',
-          'saturate(.70) contrast(.89) brightness(.90) sepia(.12)',
-        ]
-      : [
-          'saturate(.73) contrast(.90) brightness(.96) sepia(.07)',
-          'saturate(.70) contrast(.89) brightness(.96) sepia(.12)',
-          'saturate(.75) contrast(.90) brightness(1) sepia(.04)',
-          'saturate(.70) contrast(.89) brightness(.96) sepia(.12)',
-        ]
+    const randomSource = new Image()
+    const tintedGrass = document.createElement('canvas')
+    let grassReady = false
 
-    const prepareFilteredImage = (image, index) => {
-      if (!alive || !image.complete || !image.naturalWidth) return
-      const tinted = document.createElement('canvas')
-      tinted.width = image.naturalWidth
-      tinted.height = image.naturalHeight
-      const tintContext = tinted.getContext('2d')
+    const makeGrassArt = () => {
+      if (!alive || !randomSource.complete || !randomSource.naturalWidth) return
+      tintedGrass.width = randomSource.naturalWidth
+      tintedGrass.height = randomSource.naturalHeight
+      const tintContext = tintedGrass.getContext('2d')
       if (!tintContext) return
-      tintContext.filter = flowerFilters[index]
-      tintContext.drawImage(image, 0, 0)
+      tintContext.filter = dark
+        ? 'saturate(.72) contrast(.94) brightness(.68)'
+        : 'saturate(.68) contrast(.91) brightness(.78)'
+      tintContext.drawImage(randomSource, 0, 0)
       tintContext.filter = 'none'
-      filteredImages[index] = tinted
-    }
-
-    images.forEach((image, index) => {
-      image.onload = () => prepareFilteredImage(image, index)
-      if (image.complete && image.naturalWidth) prepareFilteredImage(image, index)
-    })
-
-    const resize = () => {
-      const rect = field.getBoundingClientRect()
-      width = rect.width
-      height = rect.height
-      if (!width || !height) return
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.15)
-      canvas.width = Math.round(width * dpr)
-      canvas.height = Math.round(height * dpr)
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-
-      let seed = 48271
-      const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
-      const rows = width <= 640 ? 18 : 15
-      flowers = []
-      for (let row = 0; row < rows; row++) {
-        const depth = row / (rows - 1)
-        const spacing = width <= 640 ? 18 + depth * 12 : 23 + depth * 15
-        const columns = Math.ceil(width / spacing)
-        for (let column = 0; column < columns; column++) {
-          const x = clamp(((column + (row % 2) * .5 + (random() - .5) * .56) / columns) * width, 0, width)
-          const ridge = horizonAt(x / Math.max(1, width))
-          const size = (0.052 + depth * .14) * (.76 + random() * .48)
-          flowers.push({
-            x: x + (random() - .5) * spacing * .25,
-            y: height * (ridge + .090 + depth * .30 + (random() - .5) * .018),
-            height: height * size,
-            image: Math.floor(random() * images.length),
-            depth,
-            phase: random() * Math.PI * 2,
-            speed: .72 + random() * .8,
-            flexibility: .68 + random() * .68,
-            stiffness: 5.4 + random() * 5.5,
-            damping: 2.5 + random() * 1.8,
-            mass: .78 + random() * .72,
-            lean: (random() - .5) * .12,
-            angle: 0,
-            velocity: 0,
-          })
-        }
+      const maxSourceX = Math.max(0, tintedGrass.width - grassTextureWidth)
+      grassTextures = []
+      for (let i = 0; i < grassTextureCount; i++) {
+        const texture = document.createElement('canvas')
+        texture.width = grassTextureWidth
+        texture.height = grassTextureHeight
+        const textureContext = texture.getContext('2d')
+        if (!textureContext) continue
+        const sourceX = (i / (grassTextureCount - 1)) * maxSourceX
+        textureContext.drawImage(tintedGrass, sourceX, 0, grassTextureWidth, tintedGrass.height, 0, 0, texture.width, texture.height)
+        textureContext.globalCompositeOperation = 'destination-in'
+        const edgeMask = textureContext.createLinearGradient(0, 0, texture.width, 0)
+        edgeMask.addColorStop(0, 'rgba(255,255,255,0)')
+        edgeMask.addColorStop(.16, 'rgba(255,255,255,1)')
+        edgeMask.addColorStop(.84, 'rgba(255,255,255,1)')
+        edgeMask.addColorStop(1, 'rgba(255,255,255,0)')
+        textureContext.fillStyle = edgeMask
+        textureContext.fillRect(0, 0, texture.width, texture.height)
+        const rootFade = textureContext.createLinearGradient(0, texture.height * .84, 0, texture.height)
+        rootFade.addColorStop(0, 'rgba(255,255,255,1)')
+        rootFade.addColorStop(1, 'rgba(255,255,255,0)')
+        textureContext.fillStyle = rootFade
+        textureContext.fillRect(0, 0, texture.width, texture.height)
+        textureContext.globalCompositeOperation = 'source-over'
+        grassTextures.push(texture)
       }
-      flowers.sort((a, b) => a.y - b.y)
+      grassReady = true
     }
+
+    randomSource.onload = makeGrassArt
+    randomSource.src = '/grass-meadow.png'
+    if (randomSource.complete && randomSource.naturalWidth) makeGrassArt()
 
     const drawSky = () => {
       const sky = ctx.createLinearGradient(0, 0, 0, height * .78)
@@ -160,6 +123,8 @@ export default function FlowerField({ theme, fieldRef }) {
       ctx.fill()
     }
 
+    const horizonAt = (x) => .625 - .052 * Math.sin(x * Math.PI * 2) ** 2 - .012 * Math.sin(x * Math.PI * 4)
+
     const drawLandscape = () => {
       const farPeaks = [[0,.51],[.08,.46],[.15,.49],[.25,.34],[.32,.43],[.4,.3],[.48,.46],[.57,.39],[.65,.49],[.75,.31],[.84,.44],[.92,.35],[1,.46]]
       drawMountainLayer(farPeaks, dark ? '#343741' : '#91a39a')
@@ -188,27 +153,67 @@ export default function FlowerField({ theme, fieldRef }) {
       ctx.fill()
     }
 
-    const drawFlowers = (dt) => {
-      for (const flower of flowers) {
-        const sourceImage = images[flower.image]
-        if (!sourceImage.complete || !sourceImage.naturalWidth) continue
-        const image = filteredImages[flower.image] || sourceImage
+    const resize = () => {
+      const rect = field.getBoundingClientRect()
+      width = rect.width
+      height = rect.height
+      if (!width || !height) return
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.15)
+      canvas.width = Math.round(width * dpr)
+      canvas.height = Math.round(height * dpr)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-        const breeze = Math.sin(tick * flower.speed + flower.phase + flower.x * .003) * .022
-        const calmLean = flower.lean * (1 - clamp(Math.abs(wind) * 2.2, 0, 1))
-        const desiredAngle = clamp(calmLean + wind * flower.flexibility * (.78 + flower.depth * .22) + breeze, -.62, .62)
-        const acceleration = ((desiredAngle - flower.angle) * flower.stiffness - flower.velocity * flower.damping) / flower.mass
-        flower.velocity += acceleration * dt
-        flower.angle = clamp(flower.angle + flower.velocity * dt, -.64, .64)
+      let seed = 48271
+      const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
+      const rows = isPhone ? 5 : 6
+      const columns = Math.max(isPhone ? 14 : 26, Math.ceil(width / (isPhone ? 28 : 50)))
+      const spacing = width / columns
+      grass = []
+      for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns; column++) {
+          const depth = .08 + random() * .92
+          const x = clamp((column + (row % 2) * .5 + (random() - .5) * .56) * spacing, 0, width)
+          grass.push({
+            x,
+            rootY: height * (.9 + random() * .1),
+            height: height * (.2 + depth * .29) * (.8 + random() * .4),
+            textureIndex: Math.floor(random() * grassTextureCount),
+            depth,
+            phase: random() * Math.PI * 2,
+            speed: .46 + random() * .66,
+            flexibility: .66 + random() * .68,
+            stiffness: 4.3 + random() * 3.5,
+            damping: 3.7 + random() * 1.8,
+            mass: .82 + random() * .72,
+            restAngle: (random() - .5) * .05,
+            flip: random() < .42,
+            angle: 0,
+            velocity: 0,
+          })
+        }
+      }
+      grass.sort((a, b) => a.rootY - b.rootY)
+    }
 
-        const drawHeight = flower.height
-        const drawWidth = drawHeight * sourceImage.naturalWidth / sourceImage.naturalHeight
+    const drawGrass = (dt) => {
+      if (!grassReady) return
+      for (const bladeCluster of grass) {
+        const texture = grassTextures[bladeCluster.textureIndex]
+        if (!texture) continue
+        const breeze = Math.sin(tick * bladeCluster.speed + bladeCluster.phase + bladeCluster.x * .003) * .018
+        const gust = wind * bladeCluster.flexibility * (.16 + bladeCluster.depth * .25)
+        const desiredAngle = clamp(bladeCluster.restAngle + gust + breeze, -.43, .43)
+        const acceleration = ((desiredAngle - bladeCluster.angle) * bladeCluster.stiffness - bladeCluster.velocity * bladeCluster.damping) / bladeCluster.mass
+        bladeCluster.velocity += acceleration * dt
+        bladeCluster.angle = clamp(bladeCluster.angle + bladeCluster.velocity * dt, -.46, .46)
+
+        const drawWidth = texture.width * bladeCluster.height / texture.height
         ctx.save()
-        ctx.translate(flower.x, flower.y)
-        // Canvas rotation is positive clockwise, so rightward pointer movement bends flowers right.
-        ctx.rotate(flower.angle)
-        ctx.globalAlpha = (dark ? .72 : .64) + flower.depth * (dark ? .26 : .30)
-        ctx.drawImage(image, -drawWidth / 2, -drawHeight, drawWidth, drawHeight)
+        ctx.translate(bladeCluster.x, bladeCluster.rootY)
+        ctx.rotate(bladeCluster.angle)
+        if (bladeCluster.flip) ctx.scale(-1, 1)
+        ctx.globalAlpha = (.46 + bladeCluster.depth * .38) * (dark ? .94 : .88)
+        ctx.drawImage(texture, -drawWidth / 2, -bladeCluster.height, drawWidth, bladeCluster.height)
         ctx.restore()
       }
       ctx.globalAlpha = 1
@@ -217,19 +222,19 @@ export default function FlowerField({ theme, fieldRef }) {
     const draw = (now = performance.now()) => {
       frame = 0
       if (!alive || !visible || scrolling) return
-      const frameInterval = width <= 640 ? 1000 / 24 : 1000 / 36
+      const frameInterval = width <= 640 ? 1000 / 24 : 1000 / 30
       if (now - lastFrame < frameInterval) {
         frame = window.requestAnimationFrame(draw)
         return
       }
-      const dt = Math.min(.04, Math.max(.008, (now - (lastFrame || now)) / 1000))
+      const dt = Math.min(.045, Math.max(.008, (now - (lastFrame || now)) / 1000))
       lastFrame = now
       tick += dt
-      wind += (targetWind - wind) * (1 - Math.exp(-dt * 7.5))
-      targetWind *= Math.exp(-dt * 1.8)
+      wind += (targetWind - wind) * (1 - Math.exp(-dt * 5.5))
+      targetWind *= Math.exp(-dt * 1.55)
       drawSky()
       drawLandscape()
-      drawFlowers(dt)
+      drawGrass(dt)
       frame = window.requestAnimationFrame(draw)
     }
 
@@ -284,7 +289,7 @@ export default function FlowerField({ theme, fieldRef }) {
       window.removeEventListener('resize', resize)
       window.clearTimeout(scrollEndTimer)
       window.cancelAnimationFrame(frame)
-      images.forEach((image) => { image.onload = null })
+      randomSource.onload = null
     }
   }, [theme, fieldRef])
 
