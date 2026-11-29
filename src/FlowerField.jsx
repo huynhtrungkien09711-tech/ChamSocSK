@@ -28,6 +28,9 @@ export default function FlowerField({ theme, fieldRef }) {
     let lastFrame = 0
     let alive = true
     let visible = true
+    let scrolling = false
+    let scrollEndTimer = 0
+    const isPhone = window.matchMedia('(max-width: 640px)').matches
     const dark = theme === 'dark'
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
     const horizonAt = (x) => .625 - .052 * Math.sin(x * Math.PI * 2) ** 2 - .012 * Math.sin(x * Math.PI * 4)
@@ -49,11 +52,11 @@ export default function FlowerField({ theme, fieldRef }) {
 
       let seed = 48271
       const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
-      const rows = 9
+      const rows = width <= 640 ? 12 : 9
       flowers = []
       for (let row = 0; row < rows; row++) {
         const depth = row / (rows - 1)
-        const spacing = 26 + depth * 21
+        const spacing = width <= 640 ? 20 + depth * 17 : 26 + depth * 21
         const columns = Math.ceil(width / spacing)
         for (let column = 0; column < columns; column++) {
           const x = clamp(((column + (row % 2) * .5 + (random() - .5) * .56) / columns) * width, 0, width)
@@ -180,8 +183,9 @@ export default function FlowerField({ theme, fieldRef }) {
 
     const draw = (now = performance.now()) => {
       frame = 0
-      if (!alive || !visible) return
-      if (now - lastFrame < 1000 / 36) {
+      if (!alive || !visible || scrolling) return
+      const frameInterval = width <= 640 ? 1000 / 24 : 1000 / 36
+      if (now - lastFrame < frameInterval) {
         frame = window.requestAnimationFrame(draw)
         return
       }
@@ -211,6 +215,17 @@ export default function FlowerField({ theme, fieldRef }) {
       lastTime = event.timeStamp
     }
     const pointerLeave = () => { targetWind = 0; lastX = 0; lastTime = 0 }
+    const pauseWhileScrolling = () => {
+      if (!isPhone) return
+      scrolling = true
+      if (frame) { window.cancelAnimationFrame(frame); frame = 0 }
+      window.clearTimeout(scrollEndTimer)
+      scrollEndTimer = window.setTimeout(() => {
+        scrolling = false
+        lastFrame = 0
+        if (visible && !frame) frame = window.requestAnimationFrame(draw)
+      }, 180)
+    }
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(field)
     resize()
@@ -222,6 +237,7 @@ export default function FlowerField({ theme, fieldRef }) {
     visibilityObserver.observe(field)
     field.addEventListener('pointermove', pointerMove)
     field.addEventListener('pointerleave', pointerLeave)
+    window.addEventListener('scroll', pauseWhileScrolling, { passive: true })
     window.addEventListener('resize', resize)
     frame = window.requestAnimationFrame(draw)
 
@@ -231,7 +247,9 @@ export default function FlowerField({ theme, fieldRef }) {
       visibilityObserver.disconnect()
       field.removeEventListener('pointermove', pointerMove)
       field.removeEventListener('pointerleave', pointerLeave)
+      window.removeEventListener('scroll', pauseWhileScrolling)
       window.removeEventListener('resize', resize)
+      window.clearTimeout(scrollEndTimer)
       window.cancelAnimationFrame(frame)
       images.forEach((image) => { image.onload = null })
     }

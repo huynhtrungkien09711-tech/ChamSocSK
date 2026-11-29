@@ -31,3 +31,35 @@ body{overflow-x:hidden}
 @media(max-width:640px){.hero-copy{width:100%;max-width:510px}.hero h1{font-size:clamp(49px,13vw,66px)}}
 .theme-light .hero::after{background:linear-gradient(90deg,rgba(250,246,238,.78) 0%,rgba(250,246,238,.62) 32%,rgba(250,246,238,.27) 57%,rgba(250,246,238,.03) 100%),linear-gradient(0deg,rgba(55,42,30,.16),transparent 38%)}
 .copyright a{text-decoration:underline;text-underline-offset:2px}
+
+/* Mobile layout, sticky navigation, and scroll-stable flower field */
+.topbar{position:sticky;top:0;z-index:10;background:var(--page)}
+.theme-dark .topbar{background:#110e10}
+.theme-light .topbar{background:#f7f3ef}
+.how-inner{display:block;min-height:0}
+.how-copy{padding:48px clamp(24px,6vw,76px)}
+.steps{grid-template-columns:repeat(3,minmax(0,1fr));max-width:960px;gap:24px}
+.step{align-items:flex-start}
+.how-image{display:none}
+.image-caption{display:none}
+
+@media(max-width:640px){
+  html{scroll-padding-top:72px}
+  .topbar{height:68px;gap:8px;padding:0 2px}
+  .brand{flex:0 1 auto;min-width:0;gap:6px;font-size:20px}
+  .brand-wordmark{white-space:nowrap}
+  .mobile-menu{flex:0 0 30px;width:30px;height:36px;padding:0}
+  .account-actions{flex:0 0 auto;align-items:center;gap:4px}
+  .account-actions button{white-space:nowrap}
+  .account-link{padding:6px 4px;font-size:10px}
+  .account-button{padding:9px 9px;font-size:10px}
+  .theme-toggle{display:flex;flex:0 0 36px;width:36px;height:36px;align-items:center;justify-content:center;padding:0;line-height:0}
+  .theme-toggle svg{display:block;flex:none;width:17px;height:17px}
+  .nav{top:67px;background:var(--page)}
+  .theme-dark .nav{background:#1c1719}
+  .hero{min-height:720px}
+  .hero-copy{transform:translateY(-36px)}
+  .how-copy{padding:38px 24px}
+  .steps{grid-template-columns:1fr;max-width:none;gap:15px}
+  .step{align-items:center}
+}
