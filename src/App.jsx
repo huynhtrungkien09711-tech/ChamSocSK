@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronDown, Clock3, Heart, HeartPulse, Menu, Moon, ShieldCheck, Stethoscope, Sun, Syringe, UserRound, UsersRound, X } from 'lucide-react'
 
 
-import GrassField from './GrassField'
+import FlowerField from './FlowerField'
 import { supabase } from './lib/supabase'
 
 const services = [
@@ -145,7 +145,7 @@ function App() {
           {profile?.role === 'manager' && <div className="team-panel"><h3>Quản lý nhân viên</h3><p>Mời nhân viên qua email; họ sẽ tự đặt mật khẩu khi kích hoạt tài khoản.</p><form className="invite-form" onSubmit={inviteStaff}><input required type="email" placeholder="Email nhân viên" value={inviteForm.email} onChange={e => setInviteForm({...inviteForm,email:e.target.value})}/><input placeholder="Họ tên" value={inviteForm.full_name} onChange={e => setInviteForm({...inviteForm,full_name:e.target.value})}/><input placeholder="Điện thoại" value={inviteForm.phone} onChange={e => setInviteForm({...inviteForm,phone:e.target.value})}/><select value={inviteForm.role} onChange={e => setInviteForm({...inviteForm,role:e.target.value})}><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select><button className="small-action">Gửi lời mời</button></form>{team.map(person => <div className="team-row" key={person.id}><span>{person.full_name || person.id.slice(0,8)}<small>{person.phone} · {person.role}</small></span><select value={person.role} onChange={e => changeRole(person.id, e.target.value)}><option value="customer">Khách hàng</option><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select>{person.id !== session.user.id && <button className="small-action remove-action" onClick={() => removeTeamMember(person.id)}>Xóa</button>}</div>)}</div>}
         </section>}
       <section className="hero" ref={heroRef}>
-          <GrassField theme={theme} fieldRef={heroRef} />
+          <FlowerField theme={theme} fieldRef={heroRef} />
           <div className="hero-copy">
             <div className="eyebrow"><span className="eyebrow-dot" /> IRIS DU PARADIS · CHĂM SÓC TẬN TÂM</div>
             <h1>Sức khỏe an tâm.<br /><span>Nhà mình</span> chăm lo.</h1>
@@ -166,7 +166,7 @@ function App() {
         </section>
       </main>
       {authMode && <div className="auth-backdrop" onClick={() => setAuthMode('')}><form className="auth-card" onSubmit={submitAuth} onClick={e => e.stopPropagation()}><button className="auth-close" type="button" onClick={() => setAuthMode('')}>×</button><div className="eyebrow">TÀI KHOẢN IRIS</div><h2>{authMode === 'signup' ? 'Tạo tài khoản khách hàng' : 'Chào mừng bạn trở lại'}</h2>{authMode === 'signup' && <><input required placeholder="Họ và tên" value={authForm.fullName} onChange={e => setAuthForm({...authForm, fullName:e.target.value})}/><input placeholder="Số điện thoại" value={authForm.phone} onChange={e => setAuthForm({...authForm, phone:e.target.value})}/></>}<input required type="email" autoComplete="email" placeholder="Email" value={authForm.email} onChange={e => setAuthForm({...authForm, email:e.target.value})}/><input required type="password" minLength="8" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} placeholder="Mật khẩu (ít nhất 8 ký tự)" value={authForm.password} onChange={e => setAuthForm({...authForm, password:e.target.value})}/><button className="button button-submit">{authMode === 'signup' ? 'Đăng ký' : 'Đăng nhập'}</button>{authMessage && <p className="auth-message" role="status">{authMessage}</p>}{authMode === 'signup' && <button type="button" className="account-link resend-button" onClick={resendConfirmation}>Gửi lại email xác nhận</button>}<p className="auth-switch">{authMode === 'signup' ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'} <button type="button" onClick={() => {setAuthMode(authMode === 'signup' ? 'login' : 'signup'); setAuthMessage(''); setConfirmationPending(false)}}>{authMode === 'signup' ? 'Đăng nhập' : 'Đăng ký'}</button></p></form></div>}
-      <footer className="footer"><a className="brand footer-brand" href="#home"><span className="brand-icon"><span className="iris-mark">✳</span></span><span className="brand-wordmark">Iris <span>du paradis</span></span></a><p>Chăm sóc tận tâm, an yên mỗi ngày.</p><span className="copyright">© 2026 Iris du paradis · Chăm sóc sức khỏe tại nhà.</span></footer>
+      <footer className="footer"><a className="brand footer-brand" href="#home"><span className="brand-icon"><span className="iris-mark">✳</span></span><span className="brand-wordmark">Iris <span>du paradis</span></span></a><p>Chăm sóc tận tâm, an yên mỗi ngày.</p><span className="copyright">© 2026 Iris du paradis · Chăm sóc sức khỏe tại nhà. · Ảnh hoa: <a href="https://www.vecteezy.com" target="_blank" rel="noreferrer">Vecteezy.com</a></span></footer>
     </div>
   )
 }

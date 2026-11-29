@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react'
 
-export default function GrassField({ theme, fieldRef }) {
+const flowerSources = [
+  '/models/flowers/vecteezy_colored-pink-flower-with-leaf-icon-isolated-cartoon-branch_75890168.png',
+  '/models/flowers/vecteezy_floral-watercolor-wedding-invitation-template_53337587.png',
+  '/models/flowers/vecteezy_lilac-beauty-flower_4622412.png',
+  '/models/flowers/vecteezy_natural-flower-icon_10826145.png',
+]
+
+export default function FlowerField({ theme, fieldRef }) {
   const canvasRef = useRef(null)
 
   useEffect(() => {
@@ -11,7 +18,7 @@ export default function GrassField({ theme, fieldRef }) {
 
     let width = 0
     let height = 0
-    let blades = []
+    let flowers = []
     let frame = 0
     let wind = 0
     let targetWind = 0
@@ -24,6 +31,11 @@ export default function GrassField({ theme, fieldRef }) {
     const dark = theme === 'dark'
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
     const horizonAt = (x) => .625 - .052 * Math.sin(x * Math.PI * 2) ** 2 - .012 * Math.sin(x * Math.PI * 4)
+    const images = flowerSources.map((source) => {
+      const image = new Image()
+      image.src = source
+      return image
+    })
 
     const resize = () => {
       const rect = field.getBoundingClientRect()
@@ -35,40 +47,37 @@ export default function GrassField({ theme, fieldRef }) {
       canvas.height = Math.round(height * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-      let seed = 9361
+      let seed = 48271
       const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
-      const colors = dark
-        ? ['#3b5b39', '#46643c', '#587642', '#6b8247', '#788a4b', '#345438', '#82934f']
-        : ['#397341', '#4c8142', '#5b8a43', '#6b9849', '#7f9e4c', '#32713d', '#8ca550']
-      const rows = 17
-      const columns = Math.ceil(width / 9)
-      blades = []
+      const rows = 9
+      flowers = []
       for (let row = 0; row < rows; row++) {
         const depth = row / (rows - 1)
+        const spacing = 26 + depth * 21
+        const columns = Math.ceil(width / spacing)
         for (let column = 0; column < columns; column++) {
-          const x = clamp(((column + (row % 2) * .5 + (random() - .5) * .7) / columns) * width, 0, width)
+          const x = clamp(((column + (row % 2) * .5 + (random() - .5) * .56) / columns) * width, 0, width)
           const ridge = horizonAt(x / Math.max(1, width))
-          const y = Math.min(height - 2, height * (ridge + .012 + depth * .36 + (random() - .5) * .035))
-          const strandCount = random() > .42 ? 3 : 2
-          for (let strand = 0; strand < strandCount; strand++) {
-            blades.push({
-              x: x + (random() - .5) * (3 + depth * 8),
-              y: y + (random() - .5) * (2 + depth * 5),
-              h: (12 + depth * 63) * (.58 + random() * .82),
-              w: (1.8 + depth * 3.8) * (.68 + random() * .82),
-              color: colors[Math.floor(random() * colors.length)],
-              highlight: dark ? '#b0bd6b' : '#b7c86c',
-              depth, phase: random() * Math.PI * 2,
-              flexibility: .72 + random() * .58,
-              stiffness: 13 + random() * 11,
-              damping: 5.2 + random() * 2.6,
-              gravity: .018 + random() * .055,
-            lean: (random() - .5) * .2,
-              bend: 0, velocity: 0,
-            })
-          }
+          const size = (0.052 + depth * .14) * (.76 + random() * .48)
+          flowers.push({
+            x: x + (random() - .5) * spacing * .25,
+            y: height * (ridge + .095 + depth * .27 + (random() - .5) * .018),
+            height: height * size,
+            image: Math.floor(random() * images.length),
+            depth,
+            phase: random() * Math.PI * 2,
+            speed: .72 + random() * .8,
+            flexibility: .68 + random() * .68,
+            stiffness: 5.4 + random() * 5.5,
+            damping: 2.5 + random() * 1.8,
+            mass: .78 + random() * .72,
+            lean: (random() - .5) * .12,
+            angle: 0,
+            velocity: 0,
+          })
         }
       }
+      flowers.sort((a, b) => a.y - b.y)
     }
 
     const drawSky = () => {
@@ -144,56 +153,29 @@ export default function GrassField({ theme, fieldRef }) {
       ctx.fill()
     }
 
-    const drawGrass = (dt) => {
-      ctx.save()
-      ctx.beginPath()
-      ctx.moveTo(0, height * horizonAt(0))
-      for (let i = 1; i <= 100; i++) {
-        const x = i / 100
-        ctx.lineTo(width * x, height * horizonAt(x))
-      }
-      ctx.lineTo(width, height)
-      ctx.lineTo(0, height)
-      ctx.closePath()
-      ctx.clip()
+    const drawFlowers = (dt) => {
+      for (const flower of flowers) {
+        const image = images[flower.image]
+        if (!image.complete || !image.naturalWidth) continue
 
-      for (const blade of blades) {
-        const gust = Math.sin(tick * (1.1 + blade.flexibility * .35) + blade.phase + blade.x * .009) * .06
-        const naturalLean = blade.lean * (1 - clamp(Math.abs(wind) * 3, 0, 1))
-        const desiredBend = clamp(naturalLean + wind * blade.flexibility * .63 + gust, -.76, .76)
-        blade.velocity += ((desiredBend - blade.bend) * blade.stiffness - blade.velocity * blade.damping) * dt
-        blade.bend = clamp(blade.bend + blade.velocity * dt, -.78, .78)
-        const length = blade.h
-        const baseX = blade.x
-        const baseY = blade.y
-        const bendX = Math.sin(blade.bend) * length
-        const tipX = baseX + bendX
-        const tipY = baseY - Math.cos(blade.bend) * length * (1 - blade.gravity)
-        const midX = baseX + bendX * .31
-        const midY = baseY - length * .56
-        const baseW = blade.w * (.72 + blade.depth * .95)
-        const tipW = Math.max(.18, baseW * .075)
-        ctx.fillStyle = blade.color
-        ctx.globalAlpha = .86 + blade.depth * .14
-        ctx.beginPath()
-        ctx.moveTo(baseX - baseW * .5, baseY)
-        ctx.quadraticCurveTo(midX - baseW * .35, midY, tipX - tipW * .5, tipY)
-        ctx.lineTo(tipX + tipW * .5, tipY)
-        ctx.quadraticCurveTo(midX + baseW * .35, midY + length * blade.gravity * .2, baseX + baseW * .5, baseY)
-        ctx.closePath()
-        ctx.fill()
-        if (blade.depth > .42) {
-          ctx.globalAlpha = .24 + blade.depth * .18
-          ctx.strokeStyle = blade.highlight
-          ctx.lineWidth = Math.max(.35, baseW * .16)
-          ctx.beginPath()
-          ctx.moveTo(baseX, baseY - 1)
-          ctx.quadraticCurveTo(midX, midY, tipX, tipY + 2)
-          ctx.stroke()
-        }
+        const breeze = Math.sin(tick * flower.speed + flower.phase + flower.x * .003) * .022
+        const calmLean = flower.lean * (1 - clamp(Math.abs(wind) * 2.2, 0, 1))
+        const desiredAngle = clamp(calmLean + wind * flower.flexibility * (.78 + flower.depth * .22) + breeze, -.62, .62)
+        const acceleration = ((desiredAngle - flower.angle) * flower.stiffness - flower.velocity * flower.damping) / flower.mass
+        flower.velocity += acceleration * dt
+        flower.angle = clamp(flower.angle + flower.velocity * dt, -.64, .64)
+
+        const drawHeight = flower.height
+        const drawWidth = drawHeight * image.naturalWidth / image.naturalHeight
+        ctx.save()
+        ctx.translate(flower.x, flower.y)
+        // Canvas rotation is positive clockwise, so rightward pointer movement bends flowers right.
+        ctx.rotate(flower.angle)
+        ctx.globalAlpha = .68 + flower.depth * .32
+        ctx.drawImage(image, -drawWidth / 2, -drawHeight, drawWidth, drawHeight)
+        ctx.restore()
       }
       ctx.globalAlpha = 1
-      ctx.restore()
     }
 
     const draw = (now = performance.now()) => {
@@ -210,7 +192,7 @@ export default function GrassField({ theme, fieldRef }) {
       targetWind *= Math.exp(-dt * 1.8)
       drawSky()
       drawLandscape()
-      drawGrass(dt)
+      drawFlowers(dt)
       frame = window.requestAnimationFrame(draw)
     }
 
@@ -220,7 +202,6 @@ export default function GrassField({ theme, fieldRef }) {
       if (lastTime) {
         const seconds = Math.max(.008, Math.min(.08, (event.timeStamp - lastTime) / 1000))
         const velocityX = (x - lastX) / seconds
-        // Positive dx means wind and grass movement to the right; negative dx means left.
         if (Math.abs(velocityX) > 28) {
           const strength = Math.min(1, Math.max(.38, Math.abs(velocityX) / 620))
           targetWind = Math.sign(velocityX) * strength
@@ -252,8 +233,9 @@ export default function GrassField({ theme, fieldRef }) {
       field.removeEventListener('pointerleave', pointerLeave)
       window.removeEventListener('resize', resize)
       window.cancelAnimationFrame(frame)
+      images.forEach((image) => { image.onload = null })
     }
   }, [theme, fieldRef])
 
-  return <canvas className="grass-field-canvas" ref={canvasRef} aria-hidden="true" />
+  return <canvas className="flower-field-canvas" ref={canvasRef} aria-hidden="true" />
 }
