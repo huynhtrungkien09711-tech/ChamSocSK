@@ -31,12 +31,15 @@ function FlowerField({ theme, fieldRef }) {
     let tick = 0
     let lastX = 0
     let lastY = 0
+    let lastPointerTime = 0
+    let lastFrameTime = 0
+    const spriteCache = new Map()
     const palette = theme === 'dark'
       ? ['#f3c06b', '#f6d58a', '#e99154', '#e8b7bd', '#d9c8a2']
       : ['#f8d064', '#f5ba52', '#e98a54', '#ef9aa2', '#fff0cb']
     const resize = () => {
       const rect = field.getBoundingClientRect()
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.35)
       width = rect.width
       height = rect.height
       canvas.width = Math.round(width * dpr)
@@ -60,8 +63,30 @@ function FlowerField({ theme, fieldRef }) {
             petals: 5 + Math.floor(random() * 3), color: palette[Math.floor(random() * palette.length)],
             phase: random() * Math.PI * 2, depth: y,
             mass: .65 + random() * .8, flexibility: .45 + random() * .8,
-            stiffness: .72 + random() * .8,
+            stiffness: .72 + random() * .8, bend: 0, bendVelocity: 0,
           })
+        }
+      }
+      spriteCache.clear()
+      for (const color of palette) {
+        for (let petals = 5; petals <= 7; petals++) {
+          const sprite = document.createElement('canvas')
+          sprite.width = 48
+          sprite.height = 48
+          const flowerCtx = sprite.getContext('2d')
+          flowerCtx.translate(24, 24)
+          for (let petal = 0; petal < petals; petal++) {
+            flowerCtx.rotate((Math.PI * 2) / petals)
+            flowerCtx.fillStyle = color
+            flowerCtx.beginPath(); flowerCtx.ellipse(0, -12, 5.2, 10, 0, 0, Math.PI * 2); flowerCtx.fill()
+            flowerCtx.fillStyle = 'rgba(255,255,255,.20)'
+            flowerCtx.beginPath(); flowerCtx.ellipse(-1.2, -14, 1.6, 4.5, 0, 0, Math.PI * 2); flowerCtx.fill()
+          }
+          const center = flowerCtx.createRadialGradient(-2, -2, .5, 0, 0, 5)
+          center.addColorStop(0, '#fff0ad'); center.addColorStop(1, '#a7522e')
+          flowerCtx.fillStyle = center
+          flowerCtx.beginPath(); flowerCtx.arc(0, 0, 4.3, 0, Math.PI * 2); flowerCtx.fill()
+          spriteCache.set(`${color}-${petals}`, sprite)
         }
       }
     }
@@ -69,20 +94,30 @@ function FlowerField({ theme, fieldRef }) {
       const rect = field.getBoundingClientRect()
       const x = event.clientX - rect.left
       const y = event.clientY - rect.top
-      if (lastX || lastY) {
-        targetX = Math.max(-1, Math.min(1, (x - lastX) / 26))
-        targetY = Math.max(-1, Math.min(1, (y - lastY) / 34))
+      if (lastPointerTime) {
+        const seconds = Math.max(.008, Math.min(.08, (event.timeStamp - lastPointerTime) / 1000))
+        const velocityX = (x - lastX) / seconds
+        const velocityY = (y - lastY) / seconds
+        const desiredX = Math.max(-1, Math.min(1, velocityX / 760))
+        const desiredY = Math.max(-1, Math.min(1, velocityY / 1050))
+        targetX += (desiredX - targetX) * .24
+        targetY += (desiredY - targetY) * .2
       }
       lastX = x
       lastY = y
+      lastPointerTime = event.timeStamp
     }
-    const pointerLeave = () => { targetX = 0; targetY = 0; lastX = 0; lastY = 0 }
-    const draw = () => {
-      tick += .016
-      windX += (targetX - windX) * .035
-      windY += (targetY - windY) * .035
-      targetX *= .988
-      targetY *= .988
+    const pointerLeave = () => { targetX = 0; targetY = 0; lastX = 0; lastY = 0; lastPointerTime = 0 }
+    const draw = (now = performance.now()) => {
+      if (now - lastFrameTime < 1000 / 50) { frame = window.requestAnimationFrame(draw); return }
+      const dt = Math.min(.04, Math.max(.008, (now - (lastFrameTime || now)) / 1000))
+      lastFrameTime = now
+      tick += dt
+      const windEase = 1 - Math.exp(-dt * 6.5)
+      windX += (targetX - windX) * windEase
+      windY += (targetY - windY) * windEase
+      targetX *= Math.exp(-dt * 2.4)
+      targetY *= Math.exp(-dt * 2.6)
       const dark = theme === 'dark'
       const sky = ctx.createLinearGradient(0, 0, 0, height * .82)
       if (dark) {
@@ -124,7 +159,7 @@ function FlowerField({ theme, fieldRef }) {
       ctx.beginPath(); ctx.moveTo(0, height * horizonAt(0))
       for (let i = 1; i <= 100; i++) { const x = i / 100; ctx.lineTo(width * x, height * horizonAt(x)) }
       ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.clip()
-      const breeze = Math.sin(tick * 1.2) * .035 + windX * .3 + windY * .055
+      const breeze = Math.sin(tick * .72) * .045 + windX * .34 + windY * .065
       for (const flower of flowers) {
         const baseX = flower.x
         const baseY = flower.y * height
@@ -132,11 +167,15 @@ function FlowerField({ theme, fieldRef }) {
         const radius = flower.r * scale
         const maxAboveHorizon = Math.max(2, baseY - height * horizonAt(baseX / Math.max(1, width)) - radius * 1.2)
         const stemH = Math.min(flower.h * scale, maxAboveHorizon)
-        const localGust = Math.sin(tick * 1.6 + flower.phase) * .025
-        const windLoad = breeze * flower.mass * (1 + stemH / 55)
-        const windBend = Math.atan(windLoad / flower.stiffness) * flower.flexibility
+        const localGust = Math.sin(tick * .9 + flower.phase) * .025 * flower.flexibility
+        const windLoad = (breeze + localGust) * flower.mass * (1 + stemH / 65)
+        const desiredBend = Math.max(-.55, Math.min(.55, Math.atan(windLoad / flower.stiffness) * .88))
+        const spring = 18 * flower.stiffness
+        const damping = 7.5 * flower.flexibility
+        flower.bendVelocity += ((desiredBend - flower.bend) * spring - flower.bendVelocity * damping) * dt
+        flower.bend += flower.bendVelocity * dt
         const gravitySag = flower.mass * (stemH / 55) * .035
-        const angle = Math.max(-.52, Math.min(.52, windBend + localGust + gravitySag))
+        const angle = Math.max(-.55, Math.min(.55, flower.bend + gravitySag))
         const sway = Math.sin(angle) * stemH
         const topX = baseX + sway
         const topY = baseY - Math.cos(angle) * stemH + gravitySag * stemH * .3
@@ -145,16 +184,10 @@ function FlowerField({ theme, fieldRef }) {
         ctx.lineWidth = Math.max(.55, scale * .95)
         ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.quadraticCurveTo(baseX + sway * .24, baseY - stemH * .58, topX, topY); ctx.stroke()
         ctx.globalAlpha = 1
-        ctx.save(); ctx.translate(topX, topY); ctx.rotate(angle * .68 + flower.mass * .025 + Math.sin(tick + flower.phase) * .025)
-        for (let p = 0; p < flower.petals; p++) {
-          ctx.rotate((Math.PI * 2) / flower.petals)
-          ctx.fillStyle = flower.color
-          ctx.globalAlpha = .72 + scale * .18
-          ctx.beginPath(); ctx.ellipse(0, -radius * 1.08, radius * .48, radius * .92, 0, 0, Math.PI * 2); ctx.fill()
-        }
+        ctx.save(); ctx.translate(topX, topY); ctx.rotate(angle * .68 + flower.mass * .025)
+        ctx.globalAlpha = .78 + scale * .12
+        ctx.drawImage(spriteCache.get(`${flower.color}-${flower.petals}`), -radius * 1.85, -radius * 1.85, radius * 3.7, radius * 3.7)
         ctx.globalAlpha = 1
-        ctx.fillStyle = dark ? '#9c552d' : '#a7522e'
-        ctx.beginPath(); ctx.arc(0, 0, Math.max(1, radius * .32), 0, Math.PI * 2); ctx.fill()
         ctx.restore()
       }
       ctx.restore()
