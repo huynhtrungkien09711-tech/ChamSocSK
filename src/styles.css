@@ -63,3 +63,10 @@ body{overflow-x:hidden}
   .steps{grid-template-columns:1fr;max-width:none;gap:15px}
   .step{align-items:center}
 }
+
+/* Keep the sticky toolbar full-bleed and let the light-theme meadow stay vivid. */
+.topbar{width:100vw;margin-left:calc(50% - 50vw);padding-inline:clamp(24px,4vw,72px)}
+.theme-light .hero::after{-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 49%,transparent 78%);mask-image:linear-gradient(to bottom,#000 0%,#000 49%,transparent 78%)}
+@media(max-width:640px){
+  .topbar{padding-inline:12px}
+}

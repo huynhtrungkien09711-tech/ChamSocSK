@@ -52,11 +52,11 @@ export default function FlowerField({ theme, fieldRef }) {
 
       let seed = 48271
       const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
-      const rows = width <= 640 ? 12 : 9
+      const rows = width <= 640 ? 18 : 15
       flowers = []
       for (let row = 0; row < rows; row++) {
         const depth = row / (rows - 1)
-        const spacing = width <= 640 ? 20 + depth * 17 : 26 + depth * 21
+        const spacing = width <= 640 ? 18 + depth * 12 : 23 + depth * 15
         const columns = Math.ceil(width / spacing)
         for (let column = 0; column < columns; column++) {
           const x = clamp(((column + (row % 2) * .5 + (random() - .5) * .56) / columns) * width, 0, width)
@@ -64,7 +64,7 @@ export default function FlowerField({ theme, fieldRef }) {
           const size = (0.052 + depth * .14) * (.76 + random() * .48)
           flowers.push({
             x: x + (random() - .5) * spacing * .25,
-            y: height * (ridge + .095 + depth * .27 + (random() - .5) * .018),
+            y: height * (ridge + .045 + depth * .30 + (random() - .5) * .018),
             height: height * size,
             image: Math.floor(random() * images.length),
             depth,
