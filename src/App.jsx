@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronDown, Clock3, Heart, HeartPulse, Menu, Moon, ShieldCheck, Stethoscope, Sun, Syringe, UserRound, UsersRound, X } from 'lucide-react'
-import * as THREE from 'three'
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
+
+
+import GrassField from './GrassField'
 import { supabase } from './lib/supabase'
 
 const services = [
@@ -11,214 +12,6 @@ const services = [
 ]
 
 const initialForm = { service: 'nurse', fullName: '', phone: '', address: '', appointmentDate: '', appointmentTime: '', notes: '' }
-
-function GrassModelField({ theme, fieldRef }) {
-  const canvasRef = useRef(null)
-  const lightingRef = useRef(null)
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    const field = fieldRef.current
-    if (!canvas || !field) return
-    let renderer
-    try {
-      renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'low-power' })
-    } catch (error) {
-      console.warn('WebGL is unavailable; the meadow background will remain static.', error)
-      return
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1))
-    renderer.setClearColor(0x000000, 0)
-    renderer.outputColorSpace = THREE.SRGBColorSpace
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
-    const scene = new THREE.Scene()
-    const camera = new THREE.OrthographicCamera(-16, 16, 8, -8, .1, 100)
-    camera.position.set(0, 0, 30)
-    camera.lookAt(0, 0, 0)
-    const ambient = new THREE.HemisphereLight(theme === 'dark' ? 0x8793ad : 0xffe0bd, 0x253527, theme === 'dark' ? 1.25 : 1.55)
-    scene.add(ambient)
-    const sun = new THREE.DirectionalLight(theme === 'dark' ? 0xffc47f : 0xffefcf, theme === 'dark' ? 1.55 : 2.0)
-    sun.position.set(-4, 9, 8)
-    scene.add(sun)
-    lightingRef.current = { ambient, sun }
-    let frame = 0
-    let windX = 0
-    let windY = 0
-    let targetX = 0
-    let targetY = 0
-    let tick = 0
-    let lastX = 0
-    let lastY = 0
-    let lastPointerTime = 0
-    let lastFrameTime = 0
-    let alive = true
-    let width = field.clientWidth
-    let height = field.clientHeight
-    let viewWidth = 32
-    const uniforms = []
-    const resize = () => {
-      const rect = field.getBoundingClientRect()
-      width = rect.width
-      height = rect.height
-      if (!width || !height) return
-      viewWidth = 16 * width / height
-      camera.left = -viewWidth / 2; camera.right = viewWidth / 2; camera.top = 8; camera.bottom = -8
-      camera.updateProjectionMatrix()
-      renderer.setSize(width, height, false)
-    }
-    const resizeObserver = new ResizeObserver(resize)
-    resizeObserver.observe(field)
-    resize()
-    let inView = true
-    const visibilityObserver = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting
-      if (inView && !frame) frame = window.requestAnimationFrame(draw)
-      else if (!inView && frame) { window.cancelAnimationFrame(frame); frame = 0 }
-    })
-    visibilityObserver.observe(field)
-
-    const manager = new THREE.LoadingManager()
-    manager.setURLModifier((url) => {
-      const name = decodeURIComponent(url.replace(/\\/g, '/').split('/').pop().split('?')[0])
-      if (/^senecio_.*\.jpg$/i.test(name)) return `/models/Senecio/${name}`
-      return url
-    })
-    const loader = new FBXLoader(manager)
-    loader.load('/models/Senecio/senecio_3.fbx', (model) => {
-      if (!alive) return
-      model.updateMatrixWorld(true)
-      const bounds = new THREE.Box3().setFromObject(model)
-      const size = new THREE.Vector3()
-      const center = new THREE.Vector3()
-      bounds.getSize(size); bounds.getCenter(center)
-      const plantHeight = Math.max(size.y, size.z, .001)
-      const meshes = []
-      model.traverse((child) => { if (child.isMesh) meshes.push(child) })
-      const count = Math.max(18, Math.min(width < 650 ? 22 : 38, Math.round(width / 34)))
-      const rows = Math.max(4, Math.ceil(Math.sqrt(count * .42)))
-      const columns = Math.ceil(count / rows)
-      let seed = 2027
-      const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
-      const dummy = new THREE.Object3D()
-      for (const source of meshes) {
-        const geometry = source.geometry.clone()
-        geometry.applyMatrix4(source.matrixWorld)
-        geometry.translate(-center.x, -bounds.min.y, -center.z)
-        geometry.computeVertexNormals()
-        const phase = new Float32Array(count)
-        const delay = new Float32Array(count)
-        const flex = new Float32Array(count)
-        for (let i = 0; i < count; i++) { phase[i] = random() * Math.PI * 2; delay[i] = random() * 2.2; flex[i] = .65 + random() * .75 }
-        const vertexPhase = new Float32Array(geometry.attributes.position.count)
-        const vertexFlex = new Float32Array(geometry.attributes.position.count)
-        const position = geometry.attributes.position
-        const hash = (x, y, z) => {
-          const value = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453
-          return value - Math.floor(value)
-        }
-        for (let i = 0; i < position.count; i++) {
-          const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
-          vertexPhase[i] = hash(Math.floor(x * 19), Math.floor(y * 13), Math.floor(z * 19)) * Math.PI * 2
-          vertexFlex[i] = .55 + hash(Math.floor(x * 31 + 7), Math.floor(y * 17 + 3), Math.floor(z * 29 + 11)) * .9
-        }
-        geometry.setAttribute('aBladePhase', new THREE.BufferAttribute(vertexPhase, 1))
-        geometry.setAttribute('aBladeFlex', new THREE.BufferAttribute(vertexFlex, 1))
-        geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1))
-        geometry.setAttribute('aDelay', new THREE.InstancedBufferAttribute(delay, 1))
-        geometry.setAttribute('aFlex', new THREE.InstancedBufferAttribute(flex, 1))
-        const sourceMaterials = Array.isArray(source.material) ? source.material : [source.material]
-        const materials = sourceMaterials.map((original) => {
-          const material = original.clone()
-          material.side = THREE.DoubleSide
-          material.onBeforeCompile = (shader) => {
-            const windUniform = { value: new THREE.Vector2() }
-            const timeUniform = { value: 0 }
-            const heightUniform = { value: plantHeight }
-            shader.uniforms.uWind = windUniform
-            shader.uniforms.uTime = timeUniform
-            shader.uniforms.uPlantHeight = heightUniform
-            uniforms.push({ wind: windUniform, time: timeUniform })
-            shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPhase;\nattribute float aDelay;\nattribute float aFlex;\nattribute float aBladePhase;\nattribute float aBladeFlex;\nuniform vec2 uWind;\nuniform float uTime;\nuniform float uPlantHeight;')
-            shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat grassHeight = clamp(position.y / max(uPlantHeight, 0.001), 0.0, 1.0);\nfloat bladePhase = aPhase + aBladePhase;\nfloat gust = sin(uTime * 1.25 - aDelay - position.y * 0.55 + bladePhase + position.x * 1.1);\nfloat wave = (uWind.x * 0.3 + gust * 0.09) * grassHeight * grassHeight * aFlex * aBladeFlex;\ntransformed.x += wave * uPlantHeight;\ntransformed.z += (uWind.y * 0.1 + gust * 0.018) * grassHeight * grassHeight * aFlex * aBladeFlex * uPlantHeight;')
-          }
-          material.needsUpdate = true
-          return material
-        })
-        const instances = new THREE.InstancedMesh(geometry, sourceMaterials.length === 1 ? materials[0] : materials, count)
-        instances.frustumCulled = false
-        for (let i = 0; i < count; i++) {
-          const row = Math.floor(i / columns)
-          const column = i % columns
-      const depth = Math.min(1, (row + random() * .45) / Math.max(rows - 1, 1))
-          const jitterX = (random() - .5) * (viewWidth / columns) * .55
-          const x = -viewWidth / 2 + ((column + .5) / columns) * viewWidth + jitterX
-          const baseY = -1.85 - depth * 6.0
-          const desiredHeight = .42 + depth * 2.6
-          const scale = desiredHeight / plantHeight
-          dummy.position.set(x, baseY, -5 + depth * 10 + (random() - .5) * .6)
-          dummy.rotation.set(0, random() * Math.PI * 2, (random() - .5) * .14)
-          dummy.scale.setScalar(scale)
-          dummy.updateMatrix()
-          instances.setMatrixAt(i, dummy.matrix)
-        }
-        instances.instanceMatrix.needsUpdate = true
-        scene.add(instances)
-      }
-    }, undefined, (error) => console.error('Could not load Senecio meadow model:', error))
-
-    const pointerMove = (event) => {
-      const rect = field.getBoundingClientRect()
-      const x = event.clientX - rect.left
-      const y = event.clientY - rect.top
-      if (lastPointerTime) {
-        const seconds = Math.max(.008, Math.min(.08, (event.timeStamp - lastPointerTime) / 1000))
-        const velocityX = (x - lastX) / seconds
-        const velocityY = (y - lastY) / seconds
-        const desiredX = Math.max(-1, Math.min(1, velocityX / 760))
-        const desiredY = Math.max(-1, Math.min(1, velocityY / 1050))
-        targetX += (desiredX - targetX) * .24
-        targetY += (desiredY - targetY) * .2
-      }
-      lastX = x
-      lastY = y
-      lastPointerTime = event.timeStamp
-    }
-    const pointerLeave = () => { targetX = 0; targetY = 0; lastX = 0; lastY = 0; lastPointerTime = 0 }
-    const draw = (now = performance.now()) => {
-      frame = 0
-      if (!alive || !inView) return
-      if (now - lastFrameTime < 1000 / 40) { frame = window.requestAnimationFrame(draw); return }
-      const dt = Math.min(.04, Math.max(.008, (now - (lastFrameTime || now)) / 1000))
-      lastFrameTime = now
-      tick += dt
-      const windEase = 1 - Math.exp(-dt * 6.5)
-      windX += (targetX - windX) * windEase
-      windY += (targetY - windY) * windEase
-      targetX *= Math.exp(-dt * 2.4)
-      targetY *= Math.exp(-dt * 2.6)
-      for (const uniform of uniforms) { uniform.time.value = tick; uniform.wind.value.set(windX, windY) }
-      renderer.render(scene, camera)
-      frame = window.requestAnimationFrame(draw)
-    }
-    field.addEventListener('pointermove', pointerMove)
-    field.addEventListener('pointerleave', pointerLeave)
-    window.addEventListener('resize', resize)
-    frame = window.requestAnimationFrame(draw)
-    return () => { alive = false; lightingRef.current = null; resizeObserver.disconnect(); visibilityObserver.disconnect(); field.removeEventListener('pointermove', pointerMove); field.removeEventListener('pointerleave', pointerLeave); window.removeEventListener('resize', resize); window.cancelAnimationFrame(frame); scene.traverse((object) => { if (object.isInstancedMesh) { object.geometry.dispose(); const mats = Array.isArray(object.material) ? object.material : [object.material]; mats.forEach((material) => material.dispose()) } }); renderer.dispose() }
-  }, [fieldRef])
-
-  useEffect(() => {
-    const lights = lightingRef.current
-    if (!lights) return
-    lights.ambient.color.set(theme === 'dark' ? 0x8793ad : 0xffe0bd)
-    lights.ambient.groundColor.set(theme === 'dark' ? 0x253527 : 0x4b6345)
-    lights.ambient.intensity = theme === 'dark' ? 1.25 : 1.55
-    lights.sun.color.set(theme === 'dark' ? 0xffc47f : 0xffefcf)
-    lights.sun.intensity = theme === 'dark' ? 1.55 : 2.0
-  }, [theme])
-
-  return <canvas className="grass-model-canvas" ref={canvasRef} aria-hidden="true" />
-}
 
 function App() {
   const [form, setForm] = useState(initialForm)
@@ -352,7 +145,7 @@ function App() {
           {profile?.role === 'manager' && <div className="team-panel"><h3>Quản lý nhân viên</h3><p>Mời nhân viên qua email; họ sẽ tự đặt mật khẩu khi kích hoạt tài khoản.</p><form className="invite-form" onSubmit={inviteStaff}><input required type="email" placeholder="Email nhân viên" value={inviteForm.email} onChange={e => setInviteForm({...inviteForm,email:e.target.value})}/><input placeholder="Họ tên" value={inviteForm.full_name} onChange={e => setInviteForm({...inviteForm,full_name:e.target.value})}/><input placeholder="Điện thoại" value={inviteForm.phone} onChange={e => setInviteForm({...inviteForm,phone:e.target.value})}/><select value={inviteForm.role} onChange={e => setInviteForm({...inviteForm,role:e.target.value})}><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select><button className="small-action">Gửi lời mời</button></form>{team.map(person => <div className="team-row" key={person.id}><span>{person.full_name || person.id.slice(0,8)}<small>{person.phone} · {person.role}</small></span><select value={person.role} onChange={e => changeRole(person.id, e.target.value)}><option value="customer">Khách hàng</option><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select>{person.id !== session.user.id && <button className="small-action remove-action" onClick={() => removeTeamMember(person.id)}>Xóa</button>}</div>)}</div>}
         </section>}
       <section className="hero" ref={heroRef}>
-          <GrassModelField theme={theme} fieldRef={heroRef} />
+          <GrassField theme={theme} fieldRef={heroRef} />
           <div className="hero-copy">
             <div className="eyebrow"><span className="eyebrow-dot" /> IRIS DU PARADIS · CHĂM SÓC TẬN TÂM</div>
             <h1>Sức khỏe an tâm.<br /><span>Nhà mình</span> chăm lo.</h1>
