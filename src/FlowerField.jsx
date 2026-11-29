@@ -39,6 +39,38 @@ export default function FlowerField({ theme, fieldRef }) {
       image.src = source
       return image
     })
+    const filteredImages = images.map(() => null)
+    const flowerFilters = dark
+      ? [
+          'saturate(.84) contrast(.95) brightness(.92) sepia(.06)',
+          'saturate(.82) contrast(.94) brightness(.92) sepia(.08)',
+          'saturate(.86) contrast(.95) brightness(.94)',
+          'saturate(.82) contrast(.94) brightness(.92) sepia(.08)',
+        ]
+      : [
+          'saturate(.86) contrast(.94) brightness(.99) sepia(.04)',
+          'saturate(.82) contrast(.93) brightness(1.02) sepia(.05)',
+          'saturate(.86) contrast(.93) brightness(1.03)',
+          'saturate(.82) contrast(.93) brightness(1.02) sepia(.05)',
+        ]
+
+    const prepareFilteredImage = (image, index) => {
+      if (!alive || !image.complete || !image.naturalWidth) return
+      const tinted = document.createElement('canvas')
+      tinted.width = image.naturalWidth
+      tinted.height = image.naturalHeight
+      const tintContext = tinted.getContext('2d')
+      if (!tintContext) return
+      tintContext.filter = flowerFilters[index]
+      tintContext.drawImage(image, 0, 0)
+      tintContext.filter = 'none'
+      filteredImages[index] = tinted
+    }
+
+    images.forEach((image, index) => {
+      image.onload = () => prepareFilteredImage(image, index)
+      if (image.complete && image.naturalWidth) prepareFilteredImage(image, index)
+    })
 
     const resize = () => {
       const rect = field.getBoundingClientRect()
@@ -64,7 +96,7 @@ export default function FlowerField({ theme, fieldRef }) {
           const size = (0.052 + depth * .14) * (.76 + random() * .48)
           flowers.push({
             x: x + (random() - .5) * spacing * .25,
-            y: height * (ridge + .045 + depth * .30 + (random() - .5) * .018),
+            y: height * (ridge + .060 + depth * .30 + (random() - .5) * .018),
             height: height * size,
             image: Math.floor(random() * images.length),
             depth,
@@ -158,8 +190,9 @@ export default function FlowerField({ theme, fieldRef }) {
 
     const drawFlowers = (dt) => {
       for (const flower of flowers) {
-        const image = images[flower.image]
-        if (!image.complete || !image.naturalWidth) continue
+        const sourceImage = images[flower.image]
+        if (!sourceImage.complete || !sourceImage.naturalWidth) continue
+        const image = filteredImages[flower.image] || sourceImage
 
         const breeze = Math.sin(tick * flower.speed + flower.phase + flower.x * .003) * .022
         const calmLean = flower.lean * (1 - clamp(Math.abs(wind) * 2.2, 0, 1))
@@ -169,12 +202,12 @@ export default function FlowerField({ theme, fieldRef }) {
         flower.angle = clamp(flower.angle + flower.velocity * dt, -.64, .64)
 
         const drawHeight = flower.height
-        const drawWidth = drawHeight * image.naturalWidth / image.naturalHeight
+        const drawWidth = drawHeight * sourceImage.naturalWidth / sourceImage.naturalHeight
         ctx.save()
         ctx.translate(flower.x, flower.y)
         // Canvas rotation is positive clockwise, so rightward pointer movement bends flowers right.
         ctx.rotate(flower.angle)
-        ctx.globalAlpha = .68 + flower.depth * .32
+        ctx.globalAlpha = (dark ? .72 : .64) + flower.depth * (dark ? .26 : .30)
         ctx.drawImage(image, -drawWidth / 2, -drawHeight, drawWidth, drawHeight)
         ctx.restore()
       }
