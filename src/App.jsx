@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, ChevronDown, Clock3, Heart, HeartPulse, Menu, ShieldCheck, Sparkles, Stethoscope, Syringe, UserRound, UsersRound, X } from 'lucide-react'
 import { supabase } from './lib/supabase'
 
@@ -14,8 +14,42 @@ function App() {
   const [form, setForm] = useState(initialForm)
   const [state, setState] = useState('idle')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [session, setSession] = useState(null)
+  const [profile, setProfile] = useState(null)
+  const [authMode, setAuthMode] = useState('')
+  const [authForm, setAuthForm] = useState({ email: '', password: '', fullName: '', phone: '' })
+  const [authMessage, setAuthMessage] = useState('')
+  const [appointments, setAppointments] = useState([])
+  const [team, setTeam] = useState([])
+  const [inviteForm, setInviteForm] = useState({ email: '', full_name: '', phone: '', role: 'staff' })
   const selectedService = services.find((service) => service.id === form.service)
   const today = new Date().toLocaleDateString('en-CA')
+
+  useEffect(() => {
+    if (!supabase) return
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession))
+    return () => listener.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!session?.user) { setProfile(null); setAppointments([]); setTeam([]); return }
+    let active = true
+    async function loadAccount() {
+      const { data } = await supabase.from('profiles').select('id, full_name, phone, role').eq('id', session.user.id).maybeSingle()
+      if (!active) return
+      setProfile(data)
+      const query = supabase.from('appointments').select('*').order('created_at', { ascending: false })
+      const { data: bookings } = data?.role === 'customer' ? await query.eq('user_id', session.user.id) : await query
+      if (active) setAppointments(bookings || [])
+      if (data?.role === 'manager') {
+        const { data: people } = await supabase.from('profiles').select('id, full_name, phone, role, created_at').order('created_at', { ascending: false })
+        if (active) setTeam(people || [])
+      }
+    }
+    loadAccount()
+    return () => { active = false }
+  }, [session])
 
   function update(key, value) { setForm((current) => ({ ...current, [key]: value })) }
 
@@ -27,6 +61,7 @@ function App() {
       const { error } = await supabase.from('appointments').insert({
         service_type: form.service, full_name: form.fullName.trim(), phone: form.phone.trim(), address: form.address.trim(),
         appointment_date: form.appointmentDate, appointment_time: form.appointmentTime, notes: form.notes.trim() || null,
+        user_id: session?.user?.id || null,
       })
       if (error) throw error
       setState('success')
@@ -37,6 +72,45 @@ function App() {
     }
   }
 
+  async function submitAuth(event) {
+    event.preventDefault()
+    setAuthMessage('')
+    const result = authMode === 'signup'
+      ? await supabase.auth.signUp({ email: authForm.email, password: authForm.password, options: { data: { full_name: authForm.fullName.trim(), phone: authForm.phone.trim() } } })
+      : await supabase.auth.signInWithPassword({ email: authForm.email, password: authForm.password })
+    if (result.error) setAuthMessage(result.error.message)
+    else if (authMode === 'signup' && !result.data.session) setAuthMessage('Đăng ký thành công. Hãy mở email để xác nhận tài khoản trước khi đăng nhập.')
+    else { setAuthMessage(authMode === 'signup' ? 'Tạo tài khoản thành công.' : 'Đăng nhập thành công.'); setAuthMode('') }
+  }
+
+  async function changeRole(personId, role) {
+    const { error } = await supabase.from('profiles').update({ role }).eq('id', personId)
+    if (error) setAuthMessage(error.message)
+    else setTeam((people) => people.map((person) => person.id === personId ? { ...person, role } : person))
+  }
+
+  async function inviteStaff(event) {
+    event.preventDefault()
+    const { error } = await supabase.functions.invoke('manage-team', { body: { action: 'invite', ...inviteForm } })
+    if (error) { setAuthMessage('Chưa gửi được lời mời: ' + error.message); return }
+    setAuthMessage('Đã gửi lời mời qua email.')
+    setInviteForm({ email: '', full_name: '', phone: '', role: 'staff' })
+    const { data } = await supabase.from('profiles').select('id, full_name, phone, role, created_at').order('created_at', { ascending: false })
+    setTeam(data || [])
+  }
+
+  async function removeTeamMember(personId) {
+    if (!window.confirm('Xóa tài khoản này khỏi hệ thống Nhà An?')) return
+    const { error } = await supabase.functions.invoke('manage-team', { body: { action: 'delete', user_id: personId } })
+    if (error) setAuthMessage('Chưa xóa được tài khoản: ' + error.message)
+    else setTeam((people) => people.filter((person) => person.id !== personId))
+  }
+
+  async function confirmAppointment(id) {
+    const { error } = await supabase.from('appointments').update({ status: 'confirmed' }).eq('id', id)
+    if (!error) setAppointments((items) => items.map((item) => item.id === id ? { ...item, status: 'confirmed' } : item))
+  }
+
   return (
     <div className="site-shell">
       <header className="topbar">
@@ -45,10 +119,14 @@ function App() {
         <nav className={menuOpen ? 'nav nav-open' : 'nav'}>
           <a href="#dich-vu" onClick={() => setMenuOpen(false)}>Dịch vụ</a><a href="#cach-hoat-dong" onClick={() => setMenuOpen(false)}>Cách hoạt động</a><a href="#cam-ket" onClick={() => setMenuOpen(false)}>Về Nhà An</a>
         </nav>
-        <a className="nav-action" href="#dat-lich">Đặt lịch ngay <ArrowUpRight size={15} /></a>
+        <div className="account-actions">{session ? <><span className="account-name">{profile?.full_name || session.user.email} · {profile?.role || 'khách hàng'}</span><button className="nav-action account-button" onClick={() => supabase.auth.signOut()}>Đăng xuất</button></> : <><button className="account-link" onClick={() => { setAuthMode('login'); setAuthMessage('') }}>Đăng nhập</button><button className="nav-action account-button" onClick={() => { setAuthMode('signup'); setAuthMessage('') }}>Đăng ký</button></>}</div>
       </header>
 
       <main id="home">
+        {session && <section className="account-panel section-pad"><div className="section-heading"><div><div className="eyebrow">KHU VỰC TÀI KHOẢN</div><h2>{profile?.role === 'manager' ? 'Quản lý Nhà An' : profile?.role === 'staff' ? 'Lịch hẹn cần chăm sóc' : 'Lịch hẹn của bạn'}</h2></div></div>
+          <div className="account-bookings">{appointments.length === 0 ? <p>Chưa có lịch hẹn nào.</p> : appointments.map(item => <article className="account-booking" key={item.id}><div><b>{item.full_name}</b><span>{item.service_type} · {item.appointment_date} lúc {String(item.appointment_time).slice(0,5)}</span><small>{item.address} · {item.phone}</small></div><span className={`booking-status ${item.status}`}>{item.status === 'confirmed' ? 'Đã xác nhận' : 'Chờ xác nhận'}</span>{['staff','manager'].includes(profile?.role) && item.status === 'pending' && <button className="small-action" onClick={() => confirmAppointment(item.id)}>Xác nhận</button>}</article>)}</div>
+          {profile?.role === 'manager' && <div className="team-panel"><h3>Quản lý nhân viên</h3><p>Mời nhân viên qua email; họ sẽ tự đặt mật khẩu khi kích hoạt tài khoản.</p><form className="invite-form" onSubmit={inviteStaff}><input required type="email" placeholder="Email nhân viên" value={inviteForm.email} onChange={e => setInviteForm({...inviteForm,email:e.target.value})}/><input placeholder="Họ tên" value={inviteForm.full_name} onChange={e => setInviteForm({...inviteForm,full_name:e.target.value})}/><input placeholder="Điện thoại" value={inviteForm.phone} onChange={e => setInviteForm({...inviteForm,phone:e.target.value})}/><select value={inviteForm.role} onChange={e => setInviteForm({...inviteForm,role:e.target.value})}><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select><button className="small-action">Gửi lời mời</button></form>{team.map(person => <div className="team-row" key={person.id}><span>{person.full_name || person.id.slice(0,8)}<small>{person.phone} · {person.role}</small></span><select value={person.role} onChange={e => changeRole(person.id, e.target.value)}><option value="customer">Khách hàng</option><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select>{person.id !== session.user.id && <button className="small-action remove-action" onClick={() => removeTeamMember(person.id)}>Xóa</button>}</div>)}</div>}
+        </section>}
         <section className="hero">
           <div className="hero-copy">
             <div className="eyebrow"><span className="eyebrow-dot" /> CHĂM SÓC TỪ TÂM, NGAY TẠI NHÀ</div>
@@ -70,6 +148,7 @@ function App() {
           <form className="booking-card" onSubmit={submitBooking}><div className="form-title"><div className="form-icon"><CalendarDays size={19} /></div><div><h3>Đặt lịch chăm sóc</h3><p>Thông tin của bạn được bảo mật</p></div><span className="secure-label"><ShieldCheck size={14} /> An toàn</span></div><div className="field-label">Bạn cần dịch vụ nào?</div><div className="service-picker">{services.map(({ id, icon: Icon, title }) => <button type="button" key={id} className={form.service === id ? 'service-option selected' : 'service-option'} onClick={() => update('service', id)}><Icon size={17} /><span>{title.split(' ')[0]} {id === 'doctor' ? 'thăm khám' : id === 'test' ? 'xét nghiệm' : 'tại nhà'}</span>{form.service === id && <span className="option-check"><Check size={11} /></span>}</button>)}</div><div className="form-row"><label className="form-field"><span>Họ và tên <i>*</i></span><div className="input-wrap"><UserRound size={16} /><input required autoComplete="name" value={form.fullName} onChange={(e) => update('fullName', e.target.value)} placeholder="Nguyễn Minh Anh" /></div></label><label className="form-field"><span>Số điện thoại <i>*</i></span><div className="input-wrap"><span className="vn-code">+84</span><input required autoComplete="tel" inputMode="tel" pattern="[0-9+() .-]{9,15}" value={form.phone} onChange={(e) => update('phone', e.target.value)} placeholder="0912 345 678" /></div></label></div><label className="form-field"><span>Địa chỉ chăm sóc <i>*</i></span><div className="input-wrap"><ArrowUpRight size={16} /><input required autoComplete="street-address" value={form.address} onChange={(e) => update('address', e.target.value)} placeholder="Số nhà, đường, phường / xã" /></div></label><div className="form-row"><label className="form-field"><span>Ngày hẹn <i>*</i></span><div className="input-wrap"><CalendarDays size={16} /><input required type="date" min={today} value={form.appointmentDate} onChange={(e) => update('appointmentDate', e.target.value)} /></div></label><label className="form-field"><span>Giờ hẹn <i>*</i></span><div className="input-wrap"><Clock3 size={16} /><select required value={form.appointmentTime} onChange={(e) => update('appointmentTime', e.target.value)}><option value="">Chọn khung giờ</option>{['08:00','09:00','10:00','11:00','13:00','14:00','15:00','16:00','17:00'].map(time => <option key={time} value={time}>{time} {Number(time.slice(0,2)) < 12 ? 'sáng' : 'chiều'}</option>)}</select><ChevronDown className="select-chevron" size={15} /></div></label></div><label className="form-field notes-field"><span>Điều Nhà An nên biết? <small>(không bắt buộc)</small></span><textarea rows="2" value={form.notes} onChange={(e) => update('notes', e.target.value)} placeholder="Ví dụ: người thân cần hỗ trợ đi lại..." /></label><div className="selected-service-note"><span><Heart size={14} /> {selectedService.title}</span><strong>{selectedService.price} <small>/ lần</small></strong></div><button type="submit" className="button button-submit" disabled={state === 'loading'}>{state === 'loading' ? 'Đang gửi yêu cầu...' : 'Gửi yêu cầu đặt lịch'} <ArrowRight size={17} /></button><p className="form-footnote"><ShieldCheck size={13} /> Thông tin của bạn được bảo mật tuyệt đối</p>{state === 'success' && <div role="status" className="form-alert success-alert">Yêu cầu đã được gửi. Nhà An sẽ sớm gọi bạn để xác nhận lịch hẹn.</div>}{state === 'not-configured' && <div role="status" className="form-alert">Biểu mẫu chưa kết nối Supabase. Vui lòng thêm cấu hình dự án trước khi nhận lịch.</div>}{state === 'error' && <div role="alert" className="form-alert">Chưa gửi được yêu cầu. Vui lòng thử lại hoặc gọi 0901 234 567.</div>}</form>
         </section>
       </main>
+      {authMode && <div className="auth-backdrop" onClick={() => setAuthMode('')}><form className="auth-card" onSubmit={submitAuth} onClick={e => e.stopPropagation()}><button className="auth-close" type="button" onClick={() => setAuthMode('')}>×</button><div className="eyebrow">TÀI KHOẢN NHÀ AN</div><h2>{authMode === 'signup' ? 'Tạo tài khoản khách hàng' : 'Chào mừng bạn trở lại'}</h2>{authMode === 'signup' && <><input required placeholder="Họ và tên" value={authForm.fullName} onChange={e => setAuthForm({...authForm, fullName:e.target.value})}/><input placeholder="Số điện thoại" value={authForm.phone} onChange={e => setAuthForm({...authForm, phone:e.target.value})}/></>}<input required type="email" autoComplete="email" placeholder="Email" value={authForm.email} onChange={e => setAuthForm({...authForm, email:e.target.value})}/><input required type="password" minLength="8" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} placeholder="Mật khẩu (ít nhất 8 ký tự)" value={authForm.password} onChange={e => setAuthForm({...authForm, password:e.target.value})}/><button className="button button-submit">{authMode === 'signup' ? 'Đăng ký' : 'Đăng nhập'}</button>{authMessage && <p className="auth-message" role="status">{authMessage}</p>}<p className="auth-switch">{authMode === 'signup' ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'} <button type="button" onClick={() => {setAuthMode(authMode === 'signup' ? 'login' : 'signup'); setAuthMessage('')}}>{authMode === 'signup' ? 'Đăng nhập' : 'Đăng ký'}</button></p></form></div>}
       <footer className="footer"><a className="brand footer-brand" href="#home"><span className="brand-icon"><Heart size={18} strokeWidth={2.5} /></span><span>nhà<span className="brand-soft">an</span><i>.</i></span></a><p>Chăm sóc từ tâm, an tâm mỗi ngày.</p><span className="copyright">© 2026 Nhà An. Chăm sóc sức khỏe tại nhà.</span></footer>
     </div>
   )

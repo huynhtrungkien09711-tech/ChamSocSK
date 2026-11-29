@@ -14,7 +14,11 @@ npm run dev
 
 ## Cấu hình Supabase
 
-Trong SQL Editor của dự án Supabase, chạy nội dung `supabase/migrations/20261129000000_create_appointments.sql`. Bảng `appointments` lưu yêu cầu đặt lịch và bật Row Level Security; khách chưa đăng nhập chỉ có quyền thêm yêu cầu, không được đọc hồ sơ đặt lịch. Bổ sung CAPTCHA/rate limiting và luồng quản trị nếu mở dịch vụ cho lưu lượng thật.
+Trong SQL Editor của dự án Supabase, chạy lần lượt các tệp trong `supabase/migrations/`. Migration đầu tạo lịch hẹn; migration thứ hai thêm hồ sơ và vai trò, giới hạn lịch theo khách hàng/nhân viên/quản lý. Khách đăng ký luôn được tạo với vai trò `customer`. Sau đó, thay `you@example.com` trong lệnh SQL cuối migration thứ hai bằng email tài khoản quản trị đã đăng ký và chạy riêng câu lệnh đó để khởi tạo manager đầu tiên.
+
+Để bật mời/xóa nhân viên từ màn hình manager, triển khai Edge Function `manage-team` bằng Supabase CLI: `supabase functions deploy manage-team`. Function dùng `SUPABASE_SERVICE_ROLE_KEY` phía máy chủ để gọi Supabase Auth Admin API; khóa này không được đưa vào trình duyệt/Vercel env.
+
+Trong Supabase Auth > URL Configuration, đặt Site URL là URL Vercel sau deploy và cấu hình Redirect URLs cho domain Production/Preview cần dùng. Đặt lịch vẫn cho phép khách chưa đăng nhập; tài khoản khách đã đăng nhập sẽ thấy lịch riêng. Staff chỉ có thể xác nhận trạng thái lịch. Manager có thể mời nhân viên qua email, đổi vai trò và xóa tài khoản.
 
 ## Triển khai Vercel
 
