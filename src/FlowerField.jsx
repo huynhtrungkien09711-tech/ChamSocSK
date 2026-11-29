@@ -42,16 +42,16 @@ export default function FlowerField({ theme, fieldRef }) {
     const filteredImages = images.map(() => null)
     const flowerFilters = dark
       ? [
-          'saturate(.84) contrast(.95) brightness(.92) sepia(.06)',
-          'saturate(.82) contrast(.94) brightness(.92) sepia(.08)',
-          'saturate(.86) contrast(.95) brightness(.94)',
-          'saturate(.82) contrast(.94) brightness(.92) sepia(.08)',
+          'saturate(.72) contrast(.90) brightness(.90) sepia(.08)',
+          'saturate(.70) contrast(.89) brightness(.89) sepia(.12)',
+          'saturate(.74) contrast(.91) brightness(.91) sepia(.04)',
+          'saturate(.70) contrast(.89) brightness(.90) sepia(.12)',
         ]
       : [
-          'saturate(.86) contrast(.94) brightness(.99) sepia(.04)',
-          'saturate(.82) contrast(.93) brightness(1.02) sepia(.05)',
-          'saturate(.86) contrast(.93) brightness(1.03)',
-          'saturate(.82) contrast(.93) brightness(1.02) sepia(.05)',
+          'saturate(.73) contrast(.90) brightness(.96) sepia(.07)',
+          'saturate(.70) contrast(.89) brightness(.96) sepia(.12)',
+          'saturate(.75) contrast(.90) brightness(1) sepia(.04)',
+          'saturate(.70) contrast(.89) brightness(.96) sepia(.12)',
         ]
 
     const prepareFilteredImage = (image, index) => {
@@ -96,7 +96,7 @@ export default function FlowerField({ theme, fieldRef }) {
           const size = (0.052 + depth * .14) * (.76 + random() * .48)
           flowers.push({
             x: x + (random() - .5) * spacing * .25,
-            y: height * (ridge + .060 + depth * .30 + (random() - .5) * .018),
+            y: height * (ridge + .090 + depth * .30 + (random() - .5) * .018),
             height: height * size,
             image: Math.floor(random() * images.length),
             depth,
