@@ -47,6 +47,9 @@ drop trigger if exists protect_profile_role on public.profiles;
 create trigger protect_profile_role before update on public.profiles
 for each row execute function public.prevent_profile_role_escalation();
 
+drop policy if exists "Users can view own profile; managers can view all" on public.profiles;
+drop policy if exists "Users can edit own contact info; managers can edit profiles" on public.profiles;
+drop policy if exists "Managers can remove profiles" on public.profiles;
 create policy "Users can view own profile; managers can view all"
   on public.profiles for select to authenticated
   using (id = (select auth.uid()) or (select public.current_app_role()) = 'manager');
