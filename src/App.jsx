@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, ChevronDown, Clock3, Heart, HeartPulse, Menu, Moon, ShieldCheck, Sparkles, Stethoscope, Sun, Syringe, UserRound, UsersRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronDown, Clock3, Heart, HeartPulse, Menu, Moon, ShieldCheck, Stethoscope, Sun, Syringe, UserRound, UsersRound, X } from 'lucide-react'
 import { supabase } from './lib/supabase'
 
 const services = [
@@ -9,6 +9,135 @@ const services = [
 ]
 
 const initialForm = { service: 'nurse', fullName: '', phone: '', address: '', appointmentDate: '', appointmentTime: '', notes: '' }
+
+function FlowerField({ theme, fieldRef }) {
+  const canvasRef = useRef(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const field = fieldRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !field || !ctx) return
+    let width = 0
+    let height = 0
+    let flowers = []
+    let frame = 0
+    let pointerX = 0
+    let pointerY = 0
+    let windX = 0
+    let windY = 0
+    let targetX = 0
+    let targetY = 0
+    let tick = 0
+    let lastX = 0
+    let lastY = 0
+    const palette = theme === 'dark'
+      ? ['#f3c06b', '#f6d58a', '#e99154', '#e8b7bd', '#d9c8a2']
+      : ['#f8d064', '#f5ba52', '#e98a54', '#ef9aa2', '#fff0cb']
+    const resize = () => {
+      const rect = field.getBoundingClientRect()
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      width = rect.width
+      height = rect.height
+      canvas.width = Math.round(width * dpr)
+      canvas.height = Math.round(height * dpr)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      let seed = 741
+      const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
+      flowers = Array.from({ length: Math.max(280, Math.floor(width * .43)) }, () => {
+        const y = .58 + random() * .48
+        return { x: random() * width, y, h: (12 + random() * 42) * (y - .49) * 1.9, r: 2.1 + random() * 3.5, petals: 5 + Math.floor(random() * 3), color: palette[Math.floor(random() * palette.length)], phase: random() * Math.PI * 2, depth: y }
+      }).sort((a, b) => a.depth - b.depth)
+    }
+    const pointerMove = (event) => {
+      const rect = field.getBoundingClientRect()
+      const x = event.clientX - rect.left
+      const y = event.clientY - rect.top
+      if (lastX || lastY) {
+        targetX = Math.max(-1, Math.min(1, (x - lastX) / 26))
+        targetY = Math.max(-1, Math.min(1, (y - lastY) / 34))
+      }
+      lastX = x
+      lastY = y
+    }
+    const pointerLeave = () => { targetX = 0; targetY = 0; lastX = 0; lastY = 0 }
+    const draw = () => {
+      tick += .016
+      windX += (targetX - windX) * .035
+      windY += (targetY - windY) * .035
+      targetX *= .988
+      targetY *= .988
+      const dark = theme === 'dark'
+      const sky = ctx.createLinearGradient(0, 0, 0, height * .82)
+      if (dark) {
+        sky.addColorStop(0, '#0b1019'); sky.addColorStop(.48, '#22212b'); sky.addColorStop(1, '#856044')
+      } else {
+        sky.addColorStop(0, '#9cc8d4'); sky.addColorStop(.45, '#e5c2a0'); sky.addColorStop(1, '#f4b86d')
+      }
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, width, height)
+      const glow = ctx.createRadialGradient(width * .52, height * .63, 4, width * .52, height * .63, width * .5)
+      glow.addColorStop(0, dark ? 'rgba(255,190,113,.30)' : 'rgba(255,249,218,.66)')
+      glow.addColorStop(1, 'rgba(255,210,150,0)')
+      ctx.fillStyle = glow
+      ctx.fillRect(0, height * .22, width, height * .62)
+      if (dark) {
+        for (let i = 0; i < 48; i++) {
+          const x = ((i * 173.3) % width)
+          const y = ((i * 79.7) % (height * .43))
+          ctx.globalAlpha = .25 + (Math.sin(tick * 1.5 + i) + 1) * .17
+          ctx.fillStyle = '#fff3d6'
+          ctx.beginPath(); ctx.arc(x, y, i % 4 === 0 ? 1.2 : .7, 0, Math.PI * 2); ctx.fill()
+        }
+        ctx.globalAlpha = 1
+      }
+      ctx.fillStyle = dark ? '#30313a' : '#87966f'
+      ctx.beginPath(); ctx.moveTo(0, height * .68); ctx.quadraticCurveTo(width * .2, height * .48, width * .42, height * .69); ctx.quadraticCurveTo(width * .69, height * .47, width, height * .65); ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill()
+      const meadow = ctx.createLinearGradient(0, height * .58, 0, height)
+      if (dark) { meadow.addColorStop(0, '#34352e'); meadow.addColorStop(.45, '#263329'); meadow.addColorStop(1, '#111c18') }
+      else { meadow.addColorStop(0, '#73845a'); meadow.addColorStop(.45, '#526d43'); meadow.addColorStop(1, '#243a2a') }
+      ctx.fillStyle = meadow
+      ctx.beginPath(); ctx.moveTo(0, height * .68); ctx.quadraticCurveTo(width * .5, height * .57, width, height * .65); ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill()
+      const breeze = Math.sin(tick * 1.2) * .045 + windX * .27 + windY * .075
+      for (const flower of flowers) {
+        const baseX = flower.x
+        const baseY = flower.y * height
+        const scale = Math.max(.35, Math.min(1.55, (flower.y - .51) * 3.1))
+        const stemH = flower.h * scale
+        const sway = breeze * stemH * (.65 + flower.depth * .4) + Math.sin(tick * 1.6 + flower.phase) * stemH * .035
+        const topX = baseX + sway
+        const topY = baseY - stemH
+        ctx.strokeStyle = dark ? '#78865d' : '#c0b66e'
+        ctx.globalAlpha = .38 + scale * .25
+        ctx.lineWidth = Math.max(.7, scale * 1.25)
+        ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.quadraticCurveTo(baseX + sway * .24, baseY - stemH * .58, topX, topY); ctx.stroke()
+        ctx.globalAlpha = 1
+        ctx.save(); ctx.translate(topX, topY); ctx.rotate(breeze * .48 + Math.sin(tick + flower.phase) * .025)
+        const radius = flower.r * scale
+        for (let p = 0; p < flower.petals; p++) {
+          ctx.rotate((Math.PI * 2) / flower.petals)
+          ctx.fillStyle = flower.color
+          ctx.globalAlpha = .72 + scale * .18
+          ctx.beginPath(); ctx.ellipse(0, -radius * 1.08, radius * .48, radius * .92, 0, 0, Math.PI * 2); ctx.fill()
+        }
+        ctx.globalAlpha = 1
+        ctx.fillStyle = dark ? '#9c552d' : '#a7522e'
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(1, radius * .32), 0, Math.PI * 2); ctx.fill()
+        ctx.restore()
+      }
+      frame = window.requestAnimationFrame(draw)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(field)
+    resize()
+    field.addEventListener('pointermove', pointerMove)
+    field.addEventListener('pointerleave', pointerLeave)
+    frame = window.requestAnimationFrame(draw)
+    return () => { observer.disconnect(); field.removeEventListener('pointermove', pointerMove); field.removeEventListener('pointerleave', pointerLeave); window.cancelAnimationFrame(frame) }
+  }, [theme, fieldRef])
+
+  return <canvas className="flower-field-canvas" ref={canvasRef} aria-hidden="true" />
+}
 
 function App() {
   const [form, setForm] = useState(initialForm)
@@ -24,7 +153,7 @@ function App() {
   const [team, setTeam] = useState([])
   const [inviteForm, setInviteForm] = useState({ email: '', full_name: '', phone: '', role: 'staff' })
   const [theme, setTheme] = useState(() => localStorage.getItem('iris-theme') || 'dark')
-  const heroArt = useRef(null)
+  const heroRef = useRef(null)
   const selectedService = services.find((service) => service.id === form.service)
   const today = new Date().toLocaleDateString('en-CA')
 
@@ -33,21 +162,6 @@ function App() {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
-  useEffect(() => {
-    const art = heroArt.current
-    if (!art || !window.matchMedia('(pointer:fine)').matches) return
-    const move = (event) => {
-      const bounds = art.getBoundingClientRect()
-      const x = (event.clientX - bounds.left) / bounds.width - .5
-      const y = (event.clientY - bounds.top) / bounds.height - .5
-      art.style.setProperty('--pointer-x', `${x * 20}px`)
-      art.style.setProperty('--pointer-y', `${y * 20}px`)
-    }
-    const reset = () => { art.style.setProperty('--pointer-x', '0px'); art.style.setProperty('--pointer-y', '0px') }
-    art.addEventListener('pointermove', move)
-    art.addEventListener('pointerleave', reset)
-    return () => { art.removeEventListener('pointermove', move); art.removeEventListener('pointerleave', reset) }
-  }, [])
 
   useEffect(() => {
     if (!supabase) return
@@ -156,7 +270,8 @@ function App() {
           <div className="account-bookings">{appointments.length === 0 ? <p>Chưa có lịch hẹn nào.</p> : appointments.map(item => <article className="account-booking" key={item.id}><div><b>{item.full_name}</b><span>{item.service_type} · {item.appointment_date} lúc {String(item.appointment_time).slice(0,5)}</span><small>{item.address} · {item.phone}</small></div><span className={`booking-status ${item.status}`}>{item.status === 'confirmed' ? 'Đã xác nhận' : 'Chờ xác nhận'}</span>{['staff','manager'].includes(profile?.role) && item.status === 'pending' && <button className="small-action" onClick={() => confirmAppointment(item.id)}>Xác nhận</button>}</article>)}</div>
           {profile?.role === 'manager' && <div className="team-panel"><h3>Quản lý nhân viên</h3><p>Mời nhân viên qua email; họ sẽ tự đặt mật khẩu khi kích hoạt tài khoản.</p><form className="invite-form" onSubmit={inviteStaff}><input required type="email" placeholder="Email nhân viên" value={inviteForm.email} onChange={e => setInviteForm({...inviteForm,email:e.target.value})}/><input placeholder="Họ tên" value={inviteForm.full_name} onChange={e => setInviteForm({...inviteForm,full_name:e.target.value})}/><input placeholder="Điện thoại" value={inviteForm.phone} onChange={e => setInviteForm({...inviteForm,phone:e.target.value})}/><select value={inviteForm.role} onChange={e => setInviteForm({...inviteForm,role:e.target.value})}><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select><button className="small-action">Gửi lời mời</button></form>{team.map(person => <div className="team-row" key={person.id}><span>{person.full_name || person.id.slice(0,8)}<small>{person.phone} · {person.role}</small></span><select value={person.role} onChange={e => changeRole(person.id, e.target.value)}><option value="customer">Khách hàng</option><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select>{person.id !== session.user.id && <button className="small-action remove-action" onClick={() => removeTeamMember(person.id)}>Xóa</button>}</div>)}</div>}
         </section>}
-        <section className="hero">
+      <section className="hero" ref={heroRef}>
+          <FlowerField theme={theme} fieldRef={heroRef} />
           <div className="hero-copy">
             <div className="eyebrow"><span className="eyebrow-dot" /> IRIS DU PARADIS · CHĂM SÓC TẬN TÂM</div>
             <h1>Sức khỏe an tâm.<br /><span>Nhà mình</span> chăm lo.</h1>
@@ -164,7 +279,6 @@ function App() {
             <div className="hero-actions"><a className="button button-primary" href="#dat-lich">Đặt lịch tại nhà <ArrowRight size={17} /></a><a className="text-link" href="#dich-vu">Tìm hiểu dịch vụ <ArrowDown size={15} /></a></div>
             <div className="hero-proof"><div className="avatar-stack"><span>👩🏻‍⚕️</span><span>👨🏻‍⚕️</span><span>👩🏽‍⚕️</span><b>+</b></div><div><strong>1.200+</strong><span>gia đình an tâm mỗi tháng</span></div><div className="proof-divider" /><div className="rating"><span>★★★★★</span><strong>4.9/5</strong><small>đánh giá từ khách hàng</small></div></div>
           </div>
-          <div className="hero-art" ref={heroArt} aria-label="Hoa iris trên nền đen"><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="art-photo"><img src="https://images.unsplash.com/photo-1723384960692-1c2565e14b18?auto=format&fit=crop&w=1000&q=85" alt="Hoa iris tím nổi bật trên nền tối" /></div><div className="flower-caption"><span>IRIS · 01</span><i>Fleur du paradis</i></div><div className="floating-note note-top"><span className="note-icon note-green"><ShieldCheck size={19} /></span><div><strong>Đội ngũ tận tâm</strong><small>Được xác minh chuyên môn</small></div><BadgeCheck className="note-check" size={17} /></div><div className="floating-note note-bottom"><span className="note-icon note-pink"><Heart size={18} fill="currentColor" /></span><div><strong>Nhẹ nhàng như người thân</strong><small>Chăm sóc bằng cả tấm lòng</small></div></div><div className="sunshine"><Sparkles size={19} /></div></div>
         </section>
 
         <section className="trust-strip" id="cam-ket"><div className="trust-label">TẠI SAO CÁC GIA ĐÌNH CHỌN IRIS?</div><div className="trust-items"><div><ShieldCheck /><span>Chuyên môn rõ ràng</span></div><div><Heart /><span>Chăm sóc tận tâm</span></div><div><Clock3 /><span>Đặt lịch thật dễ dàng</span></div><div><UsersRound /><span>Phục vụ ngay tại nhà</span></div></div></section>
