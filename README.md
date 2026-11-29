@@ -1,4 +1,4 @@
-# Nhà An — Chăm sóc sức khỏe tại nhà
+# Iris — Chăm sóc sức khỏe tại nhà
 
 Ứng dụng React + Vite cho dịch vụ chăm sóc tại nhà, kết nối PostgreSQL qua Supabase và sẵn sàng triển khai lên Vercel.
 
