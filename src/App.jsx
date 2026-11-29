@@ -44,10 +44,26 @@ function FlowerField({ theme, fieldRef }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       let seed = 741
       const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
-      flowers = Array.from({ length: Math.max(280, Math.floor(width * .43)) }, () => {
-        const y = .58 + random() * .48
-        return { x: random() * width, y, h: (12 + random() * 42) * (y - .49) * 1.9, r: 2.1 + random() * 3.5, petals: 5 + Math.floor(random() * 3), color: palette[Math.floor(random() * palette.length)], phase: random() * Math.PI * 2, depth: y }
-      }).sort((a, b) => a.depth - b.depth)
+      const rowCount = 18
+      const targetCount = Math.max(640, Math.floor(width * .98))
+      const columns = Math.ceil(targetCount / rowCount)
+      const horizonAt = (x) => .655 - .075 * Math.sin(x * Math.PI * 2) ** 2 - .008 * Math.sin(x * Math.PI * 4)
+      flowers = []
+      for (let row = 0; row < rowCount; row++) {
+        for (let column = 0; column < columns; column++) {
+          const x = Math.max(0, Math.min(width, ((column + (row % 2) * .5 + (random() - .5) * .34) / columns) * width))
+          const xNorm = x / Math.max(1, width)
+          const rowY = .67 + (row / (rowCount - 1)) * .41 + (random() - .5) * .009
+          const y = Math.max(rowY, horizonAt(xNorm) + .035)
+          flowers.push({
+            x, y, h: 11 + random() * 39, r: 2.2 + random() * 3.4,
+            petals: 5 + Math.floor(random() * 3), color: palette[Math.floor(random() * palette.length)],
+            phase: random() * Math.PI * 2, depth: y,
+            mass: .65 + random() * .8, flexibility: .45 + random() * .8,
+            stiffness: .72 + random() * .8,
+          })
+        }
+      }
     }
     const pointerMove = (event) => {
       const rect = field.getBoundingClientRect()
@@ -91,29 +107,45 @@ function FlowerField({ theme, fieldRef }) {
         }
         ctx.globalAlpha = 1
       }
+      const horizonAt = (x) => .655 - .075 * Math.sin(x * Math.PI * 2) ** 2 - .008 * Math.sin(x * Math.PI * 4)
       ctx.fillStyle = dark ? '#30313a' : '#87966f'
-      ctx.beginPath(); ctx.moveTo(0, height * .68); ctx.quadraticCurveTo(width * .2, height * .48, width * .42, height * .69); ctx.quadraticCurveTo(width * .69, height * .47, width, height * .65); ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill()
-      const meadow = ctx.createLinearGradient(0, height * .58, 0, height)
+      ctx.beginPath()
+      ctx.moveTo(0, height * (horizonAt(0) - .035))
+      for (let i = 1; i <= 100; i++) { const x = i / 100; ctx.lineTo(width * x, height * (horizonAt(x) - .035 - .012 * Math.sin(x * Math.PI * 6))) }
+      ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill()
+      const meadow = ctx.createLinearGradient(0, height * .60, 0, height)
       if (dark) { meadow.addColorStop(0, '#34352e'); meadow.addColorStop(.45, '#263329'); meadow.addColorStop(1, '#111c18') }
       else { meadow.addColorStop(0, '#73845a'); meadow.addColorStop(.45, '#526d43'); meadow.addColorStop(1, '#243a2a') }
       ctx.fillStyle = meadow
-      ctx.beginPath(); ctx.moveTo(0, height * .68); ctx.quadraticCurveTo(width * .5, height * .57, width, height * .65); ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill()
-      const breeze = Math.sin(tick * 1.2) * .045 + windX * .27 + windY * .075
+      ctx.beginPath(); ctx.moveTo(0, height * horizonAt(0))
+      for (let i = 1; i <= 100; i++) { const x = i / 100; ctx.lineTo(width * x, height * horizonAt(x)) }
+      ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill()
+      ctx.save()
+      ctx.beginPath(); ctx.moveTo(0, height * horizonAt(0))
+      for (let i = 1; i <= 100; i++) { const x = i / 100; ctx.lineTo(width * x, height * horizonAt(x)) }
+      ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.clip()
+      const breeze = Math.sin(tick * 1.2) * .035 + windX * .3 + windY * .055
       for (const flower of flowers) {
         const baseX = flower.x
         const baseY = flower.y * height
-        const scale = Math.max(.35, Math.min(1.55, (flower.y - .51) * 3.1))
-        const stemH = flower.h * scale
-        const sway = breeze * stemH * (.65 + flower.depth * .4) + Math.sin(tick * 1.6 + flower.phase) * stemH * .035
+        const scale = Math.max(.35, Math.min(1.55, (flower.y - .56) * 3.1))
+        const radius = flower.r * scale
+        const maxAboveHorizon = Math.max(2, baseY - height * horizonAt(baseX / Math.max(1, width)) - radius * 1.2)
+        const stemH = Math.min(flower.h * scale, maxAboveHorizon)
+        const localGust = Math.sin(tick * 1.6 + flower.phase) * .025
+        const windLoad = breeze * flower.mass * (1 + stemH / 55)
+        const windBend = Math.atan(windLoad / flower.stiffness) * flower.flexibility
+        const gravitySag = flower.mass * (stemH / 55) * .035
+        const angle = Math.max(-.52, Math.min(.52, windBend + localGust + gravitySag))
+        const sway = Math.sin(angle) * stemH
         const topX = baseX + sway
-        const topY = baseY - stemH
+        const topY = baseY - Math.cos(angle) * stemH + gravitySag * stemH * .3
         ctx.strokeStyle = dark ? '#78865d' : '#c0b66e'
-        ctx.globalAlpha = .38 + scale * .25
-        ctx.lineWidth = Math.max(.7, scale * 1.25)
+        ctx.globalAlpha = .4 + scale * .23
+        ctx.lineWidth = Math.max(.55, scale * .95)
         ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.quadraticCurveTo(baseX + sway * .24, baseY - stemH * .58, topX, topY); ctx.stroke()
         ctx.globalAlpha = 1
-        ctx.save(); ctx.translate(topX, topY); ctx.rotate(breeze * .48 + Math.sin(tick + flower.phase) * .025)
-        const radius = flower.r * scale
+        ctx.save(); ctx.translate(topX, topY); ctx.rotate(angle * .68 + flower.mass * .025 + Math.sin(tick + flower.phase) * .025)
         for (let p = 0; p < flower.petals; p++) {
           ctx.rotate((Math.PI * 2) / flower.petals)
           ctx.fillStyle = flower.color
@@ -125,6 +157,7 @@ function FlowerField({ theme, fieldRef }) {
         ctx.beginPath(); ctx.arc(0, 0, Math.max(1, radius * .32), 0, Math.PI * 2); ctx.fill()
         ctx.restore()
       }
+      ctx.restore()
       frame = window.requestAnimationFrame(draw)
     }
     const observer = new ResizeObserver(resize)
