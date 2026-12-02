@@ -218,12 +218,25 @@ export default function FlowerField({ theme, fieldRef }) {
       }
     }
 
+    const nearPeaks = [[0,.57],[.1,.52],[.2,.55],[.3,.45],[.39,.54],[.49,.43],[.58,.52],[.68,.47],[.78,.57],[.88,.46],[1,.54]]
+    const nearRidgeAt = (x) => {
+      for (let i = 1; i < nearPeaks.length; i++) {
+        const [rightX, rightY] = nearPeaks[i]
+        const [leftX, leftY] = nearPeaks[i - 1]
+        if (x <= rightX) {
+          const progress = (x - leftX) / (rightX - leftX)
+          return leftY + (rightY - leftY) * progress
+        }
+      }
+      return nearPeaks[nearPeaks.length - 1][1]
+    }
+
     const drawCelestialBodies = () => {
       if (!sunVisual && !moonVisual) return
-      const centerX = width * (isPhone ? .77 : .68)
-      const horizonY = height * horizonAt(centerX / width)
-      const visibleY = height * (isPhone ? .27 : .29)
+      const centerX = width * .78
+      const ridgeY = height * nearRidgeAt(centerX / width)
       const bodyHeight = Math.min(width * (isPhone ? .16 : .18), height * .18, 142) * 1.3
+      const tuckDistance = bodyHeight * .08
 
       const drawBody = (visual, y, alpha, glowColor) => {
         if (!visual || alpha <= .005) return
@@ -243,8 +256,8 @@ export default function FlowerField({ theme, fieldRef }) {
         ctx.restore()
       }
 
-      const sunY = visibleY + (horizonY - visibleY) * celestialProgress
-      const moonY = visibleY + (horizonY - visibleY) * (1 - celestialProgress)
+      const sunY = ridgeY + tuckDistance * celestialProgress
+      const moonY = ridgeY + tuckDistance * (1 - celestialProgress)
       drawBody(sunVisual, sunY, 1 - celestialProgress, 'rgba(255,191,81,.18)')
       drawBody(moonVisual, moonY, celestialProgress, 'rgba(217,231,255,.16)')
     }
@@ -265,7 +278,6 @@ export default function FlowerField({ theme, fieldRef }) {
     const drawLandscape = () => {
       const farPeaks = [[0,.51],[.08,.46],[.15,.49],[.25,.34],[.32,.43],[.4,.3],[.48,.46],[.57,.39],[.65,.49],[.75,.31],[.84,.44],[.92,.35],[1,.46]]
       drawMountainLayer(farPeaks, dark ? '#343741' : '#91a39a')
-      const nearPeaks = [[0,.57],[.1,.52],[.2,.55],[.3,.45],[.39,.54],[.49,.43],[.58,.52],[.68,.47],[.78,.57],[.88,.46],[1,.54]]
       drawMountainLayer(nearPeaks, dark ? '#292f32' : '#71866a')
       const ground = ctx.createLinearGradient(0, height * .57, 0, height)
       if (dark) {
