@@ -223,7 +223,7 @@ export default function FlowerField({ theme, fieldRef }) {
       const centerX = width * (isPhone ? .77 : .68)
       const horizonY = height * .73
       const visibleY = height * (isPhone ? .2 : .23)
-      const bodyHeight = Math.min(width * (isPhone ? .16 : .18), height * .18, 142)
+      const bodyHeight = Math.min(width * (isPhone ? .16 : .18), height * .18, 142) * 1.3
 
       const drawBody = (visual, y, alpha, glowColor) => {
         if (!visual || alpha <= .005) return
@@ -233,19 +233,20 @@ export default function FlowerField({ theme, fieldRef }) {
         glow.addColorStop(0, glowColor)
         glow.addColorStop(1, 'rgba(255,255,255,0)')
         ctx.save()
-        ctx.globalAlpha = alpha
+        ctx.globalAlpha = alpha * .8
         ctx.fillStyle = glow
         ctx.beginPath()
         ctx.arc(centerX, y, glowRadius, 0, Math.PI * 2)
         ctx.fill()
+        ctx.filter = 'saturate(.82) contrast(.9) brightness(.97)'
         ctx.drawImage(visual, centerX - bodyWidth / 2, y - bodyHeight / 2, bodyWidth, bodyHeight)
         ctx.restore()
       }
 
       const sunY = visibleY + (horizonY - visibleY) * celestialProgress
       const moonY = visibleY + (horizonY - visibleY) * (1 - celestialProgress)
-      drawBody(sunVisual, sunY, 1 - celestialProgress, 'rgba(255,191,81,.34)')
-      drawBody(moonVisual, moonY, celestialProgress, 'rgba(217,231,255,.3)')
+      drawBody(sunVisual, sunY, 1 - celestialProgress, 'rgba(255,191,81,.18)')
+      drawBody(moonVisual, moonY, celestialProgress, 'rgba(217,231,255,.16)')
     }
 
     const drawMountainLayer = (points, color) => {
@@ -387,8 +388,8 @@ export default function FlowerField({ theme, fieldRef }) {
         transitionStartedAt = now
       }
       if (celestialProgress !== transitionTarget) {
-        const progress = clamp((now - transitionStartedAt) / 1500, 0, 1)
-        const eased = progress * progress * (3 - 2 * progress)
+        const progress = clamp((now - transitionStartedAt) / 2300, 0, 1)
+        const eased = progress * progress * progress * (progress * (progress * 6 - 15) + 10)
         celestialProgress = transitionFrom + (transitionTarget - transitionFrom) * eased
       }
       tick += dt
