@@ -221,8 +221,8 @@ export default function FlowerField({ theme, fieldRef }) {
     const drawCelestialBodies = () => {
       if (!sunVisual && !moonVisual) return
       const centerX = width * (isPhone ? .77 : .68)
-      const horizonY = height * .73
-      const visibleY = height * (isPhone ? .2 : .23)
+      const horizonY = height * horizonAt(centerX / width)
+      const visibleY = height * (isPhone ? .27 : .29)
       const bodyHeight = Math.min(width * (isPhone ? .16 : .18), height * .18, 142) * 1.3
 
       const drawBody = (visual, y, alpha, glowColor) => {
@@ -388,7 +388,7 @@ export default function FlowerField({ theme, fieldRef }) {
         transitionStartedAt = now
       }
       if (celestialProgress !== transitionTarget) {
-        const progress = clamp((now - transitionStartedAt) / 2300, 0, 1)
+        const progress = clamp((now - transitionStartedAt) / 1400, 0, 1)
         const eased = progress * progress * progress * (progress * (progress * 6 - 15) + 10)
         celestialProgress = transitionFrom + (transitionTarget - transitionFrom) * eased
       }
