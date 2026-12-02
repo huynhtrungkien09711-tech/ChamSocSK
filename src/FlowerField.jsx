@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import moonModel from '../model/moon/vecteezy_white-full-moon_16762887.jpg'
-import sunModel from '../model/sun/vecteezy_a-flat-icon-of-a-bright-sunny-day_59056536.jpg'
+import sunModel from '../model/sun/vecteezy_stylized-yellow-sun-icon-for-summer-branding_88481760.jpg'
 
 export default function FlowerField({ theme, fieldRef }) {
   const canvasRef = useRef(null)
@@ -236,7 +236,7 @@ export default function FlowerField({ theme, fieldRef }) {
       if (!sunVisual && !moonVisual) return
       const centerX = width * .65
       const centerRatio = centerX / width
-      const ridgeY = height * Math.min(ridgeAt(farPeaks, centerRatio), ridgeAt(nearPeaks, centerRatio))
+      const ridgeY = height * ridgeAt(nearPeaks, centerRatio)
       const bodyHeight = Math.min(width * (isPhone ? .16 : .18), height * .18, 142) * 1.3
       const tuckDistance = bodyHeight * .08
 
@@ -279,6 +279,7 @@ export default function FlowerField({ theme, fieldRef }) {
 
     const drawLandscape = () => {
       drawMountainLayer(farPeaks, dark ? '#343741' : '#91a39a')
+      drawCelestialBodies()
       drawMountainLayer(nearPeaks, dark ? '#292f32' : '#71866a')
       const ground = ctx.createLinearGradient(0, height * .57, 0, height)
       if (dark) {
@@ -409,7 +410,6 @@ export default function FlowerField({ theme, fieldRef }) {
       wind += (targetWind - wind) * (1 - Math.exp(-dt * 5.5))
       targetWind *= Math.exp(-dt * 1.55)
       drawSky()
-      drawCelestialBodies()
       drawLandscape()
       drawGrass(dt)
       frame = window.requestAnimationFrame(draw)
