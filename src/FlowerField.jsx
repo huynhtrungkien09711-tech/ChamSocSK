@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import moonModel from '../model/moon/vecteezy_white-full-moon_16762887.jpg'
-import sunModel from '../model/sun/vecteezy_stylized-yellow-sun-icon-for-summer-branding_88481760.jpg'
+import sunModel from '../model/sun/Screenshot 2026-12-02 220845.png'
 
 export default function FlowerField({ theme, fieldRef }) {
   const canvasRef = useRef(null)
@@ -84,7 +84,7 @@ export default function FlowerField({ theme, fieldRef }) {
       grassReady = true
     }
 
-    const removeImageBackground = (image, tolerance = 48) => {
+    const removeImageBackground = (image, tolerance = 48, removeEnclosed = false) => {
       const maxDimension = 512
       const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight))
       const sourceCanvas = document.createElement('canvas')
@@ -101,38 +101,48 @@ export default function FlowerField({ theme, fieldRef }) {
       const pixelCount = width * height
       const background = [pixels[0], pixels[1], pixels[2]]
       const visited = new Uint8Array(pixelCount)
-      const queue = new Int32Array(pixelCount)
       const toleranceSquared = tolerance * tolerance
-      let head = 0
-      let tail = 0
 
-      const addBackgroundPixel = (index) => {
-        if (visited[index]) return
+      const isBackgroundPixel = (index) => {
         const offset = index * 4
         const red = pixels[offset] - background[0]
         const green = pixels[offset + 1] - background[1]
         const blue = pixels[offset + 2] - background[2]
-        if (red * red + green * green + blue * blue > toleranceSquared) return
-        visited[index] = 1
-        queue[tail++] = index
+        return red * red + green * green + blue * blue <= toleranceSquared
       }
 
-      for (let x = 0; x < width; x++) {
-        addBackgroundPixel(x)
-        addBackgroundPixel((height - 1) * width + x)
-      }
-      for (let y = 0; y < height; y++) {
-        addBackgroundPixel(y * width)
-        addBackgroundPixel(y * width + width - 1)
-      }
-      while (head < tail) {
-        const index = queue[head++]
-        const x = index % width
-        const y = Math.floor(index / width)
-        if (x > 0) addBackgroundPixel(index - 1)
-        if (x + 1 < width) addBackgroundPixel(index + 1)
-        if (y > 0) addBackgroundPixel(index - width)
-        if (y + 1 < height) addBackgroundPixel(index + width)
+      if (removeEnclosed) {
+        for (let index = 0; index < pixelCount; index++) {
+          if (isBackgroundPixel(index)) visited[index] = 1
+        }
+      } else {
+        const queue = new Int32Array(pixelCount)
+        let head = 0
+        let tail = 0
+
+        const addBackgroundPixel = (index) => {
+          if (visited[index] || !isBackgroundPixel(index)) return
+          visited[index] = 1
+          queue[tail++] = index
+        }
+
+        for (let x = 0; x < width; x++) {
+          addBackgroundPixel(x)
+          addBackgroundPixel((height - 1) * width + x)
+        }
+        for (let y = 0; y < height; y++) {
+          addBackgroundPixel(y * width)
+          addBackgroundPixel(y * width + width - 1)
+        }
+        while (head < tail) {
+          const index = queue[head++]
+          const x = index % width
+          const y = Math.floor(index / width)
+          if (x > 0) addBackgroundPixel(index - 1)
+          if (x + 1 < width) addBackgroundPixel(index + 1)
+          if (y > 0) addBackgroundPixel(index - width)
+          if (y + 1 < height) addBackgroundPixel(index + width)
+        }
       }
 
       let minX = width
@@ -174,7 +184,7 @@ export default function FlowerField({ theme, fieldRef }) {
     }
 
     const sunLoader = new Image()
-    sunLoader.onload = () => { if (alive) sunVisual = removeImageBackground(sunLoader) }
+    sunLoader.onload = () => { if (alive) sunVisual = removeImageBackground(sunLoader, 48, true) }
     sunLoader.src = sunModel
     const moonLoader = new Image()
     moonLoader.onload = () => { if (alive) moonVisual = removeImageBackground(moonLoader) }
