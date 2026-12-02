@@ -149,6 +149,7 @@ export default function FlowerField({ theme, fieldRef }) {
       let minY = height
       let maxX = -1
       let maxY = -1
+      const fadeStart = Math.min(14, tolerance * 0.45)
       for (let index = 0; index < pixelCount; index++) {
         const offset = index * 4
         if (visited[index]) {
@@ -156,7 +157,7 @@ export default function FlowerField({ theme, fieldRef }) {
           const green = pixels[offset + 1] - background[1]
           const blue = pixels[offset + 2] - background[2]
           const distance = Math.sqrt(red * red + green * green + blue * blue)
-          pixels[offset + 3] = Math.round(clamp((distance - 14) / (tolerance - 14), 0, 1) * 255)
+          pixels[offset + 3] = Math.round(clamp((distance - fadeStart) / (tolerance - fadeStart), 0, 1) * 255)
         }
         if (pixels[offset + 3] <= 4) continue
         const x = index % width
@@ -187,7 +188,7 @@ export default function FlowerField({ theme, fieldRef }) {
     sunLoader.onload = () => { if (alive) sunVisual = removeImageBackground(sunLoader, 48, true) }
     sunLoader.src = sunModel
     const moonLoader = new Image()
-    moonLoader.onload = () => { if (alive) moonVisual = removeImageBackground(moonLoader) }
+    moonLoader.onload = () => { if (alive) moonVisual = removeImageBackground(moonLoader, 22) }
     moonLoader.src = moonModel
 
     randomSource.onload = makeGrassArt
@@ -288,8 +289,8 @@ export default function FlowerField({ theme, fieldRef }) {
     const horizonAt = (x) => .625 - .052 * Math.sin(x * Math.PI * 2) ** 2 - .012 * Math.sin(x * Math.PI * 4)
 
     const drawLandscape = () => {
-      drawMountainLayer(farPeaks, dark ? '#343741' : '#91a39a')
       drawCelestialBodies()
+      drawMountainLayer(farPeaks, dark ? '#343741' : '#91a39a')
       drawMountainLayer(nearPeaks, dark ? '#292f32' : '#71866a')
       const ground = ctx.createLinearGradient(0, height * .57, 0, height)
       if (dark) {
