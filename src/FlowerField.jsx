@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react'
+import moonModel from '../model/moon/vecteezy_white-full-moon_16762887.jpg'
+import sunModel from '../model/sun/vecteezy_a-flat-icon-of-a-bright-sunny-day_59056536.jpg'
 
 export default function FlowerField({ theme, fieldRef }) {
   const canvasRef = useRef(null)
+  const themeRef = useRef(theme)
+  themeRef.current = theme
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -25,7 +29,13 @@ export default function FlowerField({ theme, fieldRef }) {
     let scrolling = false
     let scrollEndTimer = 0
     const isPhone = window.matchMedia('(max-width: 640px)').matches
-    const dark = theme === 'dark'
+    let dark = themeRef.current === 'dark'
+    let celestialProgress = dark ? 1 : 0
+    let transitionFrom = celestialProgress
+    let transitionTarget = celestialProgress
+    let transitionStartedAt = 0
+    let sunVisual = null
+    let moonVisual = null
     const grassTextureCount = 12
     const grassTextureWidth = 300
     const grassTextureHeight = 810
@@ -74,6 +84,102 @@ export default function FlowerField({ theme, fieldRef }) {
       grassReady = true
     }
 
+    const removeImageBackground = (image, tolerance = 48) => {
+      const maxDimension = 512
+      const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight))
+      const sourceCanvas = document.createElement('canvas')
+      sourceCanvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      sourceCanvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+      const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true })
+      if (!sourceContext) return null
+      sourceContext.drawImage(image, 0, 0, sourceCanvas.width, sourceCanvas.height)
+
+      const frame = sourceContext.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height)
+      const pixels = frame.data
+      const width = sourceCanvas.width
+      const height = sourceCanvas.height
+      const pixelCount = width * height
+      const background = [pixels[0], pixels[1], pixels[2]]
+      const visited = new Uint8Array(pixelCount)
+      const queue = new Int32Array(pixelCount)
+      const toleranceSquared = tolerance * tolerance
+      let head = 0
+      let tail = 0
+
+      const addBackgroundPixel = (index) => {
+        if (visited[index]) return
+        const offset = index * 4
+        const red = pixels[offset] - background[0]
+        const green = pixels[offset + 1] - background[1]
+        const blue = pixels[offset + 2] - background[2]
+        if (red * red + green * green + blue * blue > toleranceSquared) return
+        visited[index] = 1
+        queue[tail++] = index
+      }
+
+      for (let x = 0; x < width; x++) {
+        addBackgroundPixel(x)
+        addBackgroundPixel((height - 1) * width + x)
+      }
+      for (let y = 0; y < height; y++) {
+        addBackgroundPixel(y * width)
+        addBackgroundPixel(y * width + width - 1)
+      }
+      while (head < tail) {
+        const index = queue[head++]
+        const x = index % width
+        const y = Math.floor(index / width)
+        if (x > 0) addBackgroundPixel(index - 1)
+        if (x + 1 < width) addBackgroundPixel(index + 1)
+        if (y > 0) addBackgroundPixel(index - width)
+        if (y + 1 < height) addBackgroundPixel(index + width)
+      }
+
+      let minX = width
+      let minY = height
+      let maxX = -1
+      let maxY = -1
+      for (let index = 0; index < pixelCount; index++) {
+        const offset = index * 4
+        if (visited[index]) {
+          const red = pixels[offset] - background[0]
+          const green = pixels[offset + 1] - background[1]
+          const blue = pixels[offset + 2] - background[2]
+          const distance = Math.sqrt(red * red + green * green + blue * blue)
+          pixels[offset + 3] = Math.round(clamp((distance - 14) / (tolerance - 14), 0, 1) * 255)
+        }
+        if (pixels[offset + 3] <= 4) continue
+        const x = index % width
+        const y = Math.floor(index / width)
+        minX = Math.min(minX, x)
+        minY = Math.min(minY, y)
+        maxX = Math.max(maxX, x)
+        maxY = Math.max(maxY, y)
+      }
+      if (maxX < minX || maxY < minY) return sourceCanvas
+
+      sourceContext.putImageData(frame, 0, 0)
+      const padding = 4
+      minX = Math.max(0, minX - padding)
+      minY = Math.max(0, minY - padding)
+      maxX = Math.min(width - 1, maxX + padding)
+      maxY = Math.min(height - 1, maxY + padding)
+      const cutout = document.createElement('canvas')
+      cutout.width = maxX - minX + 1
+      cutout.height = maxY - minY + 1
+      const cutoutContext = cutout.getContext('2d')
+      if (!cutoutContext) return sourceCanvas
+      cutoutContext.drawImage(sourceCanvas, minX, minY, cutout.width, cutout.height, 0, 0, cutout.width, cutout.height)
+      return cutout
+    }
+
+    const sunLoader = new Image()
+    sunLoader.onload = () => { if (alive) sunVisual = removeImageBackground(sunLoader) }
+    sunLoader.src = sunModel
+    const moonLoader = new Image()
+    moonLoader.onload = () => { if (alive) moonVisual = removeImageBackground(moonLoader) }
+    moonLoader.src = moonModel
+
     randomSource.onload = makeGrassArt
     randomSource.src = '/grass-meadow.png'
     if (randomSource.complete && randomSource.naturalWidth) makeGrassArt()
@@ -110,6 +216,36 @@ export default function FlowerField({ theme, fieldRef }) {
         }
         ctx.globalAlpha = 1
       }
+    }
+
+    const drawCelestialBodies = () => {
+      if (!sunVisual && !moonVisual) return
+      const centerX = width * (isPhone ? .77 : .68)
+      const horizonY = height * .73
+      const visibleY = height * (isPhone ? .2 : .23)
+      const bodyHeight = Math.min(width * (isPhone ? .16 : .18), height * .18, 142)
+
+      const drawBody = (visual, y, alpha, glowColor) => {
+        if (!visual || alpha <= .005) return
+        const bodyWidth = bodyHeight * visual.width / visual.height
+        const glowRadius = bodyHeight * .92
+        const glow = ctx.createRadialGradient(centerX, y, bodyHeight * .12, centerX, y, glowRadius)
+        glow.addColorStop(0, glowColor)
+        glow.addColorStop(1, 'rgba(255,255,255,0)')
+        ctx.save()
+        ctx.globalAlpha = alpha
+        ctx.fillStyle = glow
+        ctx.beginPath()
+        ctx.arc(centerX, y, glowRadius, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.drawImage(visual, centerX - bodyWidth / 2, y - bodyHeight / 2, bodyWidth, bodyHeight)
+        ctx.restore()
+      }
+
+      const sunY = visibleY + (horizonY - visibleY) * celestialProgress
+      const moonY = visibleY + (horizonY - visibleY) * (1 - celestialProgress)
+      drawBody(sunVisual, sunY, 1 - celestialProgress, 'rgba(255,191,81,.34)')
+      drawBody(moonVisual, moonY, celestialProgress, 'rgba(217,231,255,.3)')
     }
 
     const drawMountainLayer = (points, color) => {
@@ -242,10 +378,24 @@ export default function FlowerField({ theme, fieldRef }) {
       }
       const dt = Math.min(.045, Math.max(.008, (now - (lastFrame || now)) / 1000))
       lastFrame = now
+      const requestedDark = themeRef.current === 'dark'
+      if (requestedDark !== dark) {
+        dark = requestedDark
+        makeGrassArt()
+        transitionFrom = celestialProgress
+        transitionTarget = dark ? 1 : 0
+        transitionStartedAt = now
+      }
+      if (celestialProgress !== transitionTarget) {
+        const progress = clamp((now - transitionStartedAt) / 1500, 0, 1)
+        const eased = progress * progress * (3 - 2 * progress)
+        celestialProgress = transitionFrom + (transitionTarget - transitionFrom) * eased
+      }
       tick += dt
       wind += (targetWind - wind) * (1 - Math.exp(-dt * 5.5))
       targetWind *= Math.exp(-dt * 1.55)
       drawSky()
+      drawCelestialBodies()
       drawLandscape()
       drawGrass(dt)
       frame = window.requestAnimationFrame(draw)
@@ -303,8 +453,10 @@ export default function FlowerField({ theme, fieldRef }) {
       window.clearTimeout(scrollEndTimer)
       window.cancelAnimationFrame(frame)
       randomSource.onload = null
+      sunLoader.onload = null
+      moonLoader.onload = null
     }
-  }, [theme, fieldRef])
+  }, [fieldRef])
 
   return <canvas className="flower-field-canvas" ref={canvasRef} aria-hidden="true" />
 }
